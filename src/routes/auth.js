@@ -7,13 +7,13 @@ const router = express.Router();
 
 function renderRegister(res, values = {}, errors = []) {
   return res.status(errors.length ? 422 : 200).render('auth/register', {
-    title: 'Đăng ký', values, errors,
+    title: res.locals.t('auth.registerPageTitle'), values, errors,
   });
 }
 
 function renderLogin(res, values = {}, errors = []) {
   return res.status(errors.length ? 422 : 200).render('auth/login', {
-    title: 'Đăng nhập', values, errors,
+    title: res.locals.t('auth.loginTitle'), values, errors,
   });
 }
 
@@ -26,10 +26,10 @@ router.post('/register', requireGuest, async (req, res, next) => {
   const confirmPassword = String(req.body.confirmPassword || '');
   const errors = [];
 
-  if (name.length < 2 || name.length > 100) errors.push('Họ tên phải có từ 2 đến 100 ký tự.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('Email không hợp lệ.');
-  if (password.length < 8) errors.push('Mật khẩu phải có ít nhất 8 ký tự.');
-  if (password !== confirmPassword) errors.push('Mật khẩu xác nhận không khớp.');
+  if (name.length < 2 || name.length > 100) errors.push(req.t('v.name'));
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push(req.t('v.email'));
+  if (password.length < 8) errors.push(req.t('v.passwordLength'));
+  if (password !== confirmPassword) errors.push(req.t('v.passwordMismatch'));
 
   if (errors.length) return renderRegister(res, { name, email }, errors);
 
@@ -43,11 +43,11 @@ router.post('/register', requireGuest, async (req, res, next) => {
     );
 
     req.session.user = result.rows[0];
-    req.session.flash = { type: 'success', message: 'Tạo tài khoản thành công!' };
+    req.session.flash = { type: 'success', message: req.t('msg.registered') };
     return req.session.save(() => res.redirect('/tasks'));
   } catch (error) {
     if (error.code === '23505') {
-      return renderRegister(res, { name, email }, ['Email này đã được sử dụng.']);
+      return renderRegister(res, { name, email }, [req.t('v.emailTaken')]);
     }
     return next(error);
   }
@@ -68,13 +68,13 @@ router.post('/login', requireGuest, async (req, res, next) => {
     const passwordMatches = user && await bcrypt.compare(password, user.password_hash);
 
     if (!passwordMatches) {
-      return renderLogin(res, { email }, ['Email hoặc mật khẩu không đúng.']);
+      return renderLogin(res, { email }, [req.t('v.invalidLogin')]);
     }
 
     req.session.user = { id: user.id, name: user.name, email: user.email };
     const returnTo = req.session.returnTo || '/tasks';
     delete req.session.returnTo;
-    req.session.flash = { type: 'success', message: `Chào mừng ${user.name} quay lại!` };
+    req.session.flash = { type: 'success', message: req.t('msg.welcomeBack', { name: user.name }) };
     return req.session.save(() => res.redirect(returnTo));
   } catch (error) {
     return next(error);

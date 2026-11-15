@@ -11,7 +11,7 @@ router.use(requireAuth);
 // Id không phải số nguyên dương (vd: /tasks/abc) → 404 thay vì lỗi 500 từ PostgreSQL.
 router.param('id', (req, res, next, id) => {
   if (!/^\d{1,9}$/.test(id) || Number(id) < 1) {
-    return res.status(404).render('errors/404', { title: 'Không tìm thấy' });
+    return res.status(404).render('errors/404', { title: req.t('err.notFound') });
   }
   return next();
 });
@@ -33,12 +33,12 @@ function isValidDate(value) {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function validateTask(task) {
+function validateTask(task, t) {
   const errors = [];
-  if (!task.title || task.title.length > 200) errors.push('Tiêu đề là bắt buộc và không quá 200 ký tự.');
-  if (!STATUSES.includes(task.status)) errors.push('Trạng thái không hợp lệ.');
-  if (!PRIORITIES.includes(task.priority)) errors.push('Mức ưu tiên không hợp lệ.');
-  if (task.dueDate && !isValidDate(task.dueDate)) errors.push('Ngày hết hạn không hợp lệ.');
+  if (!task.title || task.title.length > 200) errors.push(t('v.title'));
+  if (!STATUSES.includes(task.status)) errors.push(t('v.status'));
+  if (!PRIORITIES.includes(task.priority)) errors.push(t('v.priority'));
+  if (task.dueDate && !isValidDate(task.dueDate)) errors.push(t('v.dueDate'));
   return errors;
 }
 
@@ -108,7 +108,7 @@ router.get('/', async (req, res, next) => {
     }));
 
     res.render('tasks/index', {
-      title: 'Công việc của tôi',
+      title: req.t('tasks.title'),
       tasks,
       columns,
       view,
@@ -122,16 +122,16 @@ router.get('/', async (req, res, next) => {
 
 router.get('/new', (req, res) => {
   res.render('tasks/form', {
-    title: 'Tạo công việc', task: {}, errors: [], formAction: '/tasks', method: 'POST',
+    title: req.t('form.createTitle'), task: {}, errors: [], formAction: '/tasks', method: 'POST',
   });
 });
 
 router.post('/', async (req, res, next) => {
   const task = cleanTask(req.body);
-  const errors = validateTask(task);
+  const errors = validateTask(task, req.t);
   if (errors.length) {
     return res.status(422).render('tasks/form', {
-      title: 'Tạo công việc', task, errors, formAction: '/tasks', method: 'POST',
+      title: req.t('form.createTitle'), task, errors, formAction: '/tasks', method: 'POST',
     });
   }
 
@@ -141,7 +141,7 @@ router.post('/', async (req, res, next) => {
        VALUES ($1, $2, $3, $4, $5, $6)`,
       [task.title, task.description, task.status, task.priority, task.dueDate, req.session.user.id],
     );
-    req.session.flash = { type: 'success', message: 'Đã tạo công việc mới.' };
+    req.session.flash = { type: 'success', message: req.t('msg.taskCreated') };
     res.redirect('/tasks');
   } catch (error) {
     next(error);
@@ -151,7 +151,7 @@ router.post('/', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const task = await findOwnedTask(req.params.id, req.session.user.id);
-    if (!task) return res.status(404).render('errors/404', { title: 'Không tìm thấy' });
+    if (!task) return res.status(404).render('errors/404', { title: req.t('err.notFound') });
     return res.render('tasks/show', { title: task.title, task });
   } catch (error) {
     return next(error);
@@ -161,9 +161,9 @@ router.get('/:id', async (req, res, next) => {
 router.get('/:id/edit', async (req, res, next) => {
   try {
     const task = await findOwnedTask(req.params.id, req.session.user.id);
-    if (!task) return res.status(404).render('errors/404', { title: 'Không tìm thấy' });
+    if (!task) return res.status(404).render('errors/404', { title: req.t('err.notFound') });
     return res.render('tasks/form', {
-      title: 'Chỉnh sửa công việc', task, errors: [], formAction: `/tasks/${task.id}`, method: 'PUT',
+      title: req.t('form.editTitle'), task, errors: [], formAction: `/tasks/${task.id}`, method: 'PUT',
     });
   } catch (error) {
     return next(error);
@@ -173,10 +173,10 @@ router.get('/:id/edit', async (req, res, next) => {
 router.put('/:id', async (req, res, next) => {
   const task = cleanTask(req.body);
   task.id = req.params.id;
-  const errors = validateTask(task);
+  const errors = validateTask(task, req.t);
   if (errors.length) {
     return res.status(422).render('tasks/form', {
-      title: 'Chỉnh sửa công việc', task, errors,
+      title: req.t('form.editTitle'), task, errors,
       formAction: `/tasks/${req.params.id}`, method: 'PUT',
     });
   }
@@ -190,8 +190,8 @@ router.put('/:id', async (req, res, next) => {
        RETURNING id`,
       [task.title, task.description, task.status, task.priority, task.dueDate, req.params.id, req.session.user.id],
     );
-    if (!result.rowCount) return res.status(404).render('errors/404', { title: 'Không tìm thấy' });
-    req.session.flash = { type: 'success', message: 'Đã cập nhật công việc.' };
+    if (!result.rowCount) return res.status(404).render('errors/404', { title: req.t('err.notFound') });
+    req.session.flash = { type: 'success', message: req.t('msg.taskUpdated') };
     return res.redirect(`/tasks/${req.params.id}`);
   } catch (error) {
     return next(error);
@@ -210,8 +210,8 @@ router.patch('/:id/status', async (req, res, next) => {
   const redirectTo = safeRedirect(req.body.redirectTo);
 
   if (!STATUSES.includes(status)) {
-    if (wantsJson) return res.status(422).json({ ok: false, message: 'Trạng thái không hợp lệ.' });
-    req.session.flash = { type: 'danger', message: 'Trạng thái không hợp lệ.' };
+    if (wantsJson) return res.status(422).json({ ok: false, message: req.t('msg.invalidStatus') });
+    req.session.flash = { type: 'danger', message: req.t('msg.invalidStatus') };
     return res.redirect(redirectTo);
   }
   try {
@@ -223,7 +223,7 @@ router.patch('/:id/status', async (req, res, next) => {
     if (wantsJson) {
       return result.rowCount
         ? res.json({ ok: true, status })
-        : res.status(404).json({ ok: false, message: 'Không tìm thấy công việc.' });
+        : res.status(404).json({ ok: false, message: req.t('msg.taskNotFound') });
     }
     return res.redirect(redirectTo);
   } catch (error) {
@@ -238,8 +238,8 @@ router.delete('/:id', async (req, res, next) => {
       [req.params.id, req.session.user.id],
     );
     req.session.flash = result.rowCount
-      ? { type: 'success', message: 'Đã xóa công việc.' }
-      : { type: 'warning', message: 'Không tìm thấy công việc cần xóa.' };
+      ? { type: 'success', message: req.t('msg.taskDeleted') }
+      : { type: 'warning', message: req.t('msg.taskDeleteMissing') };
     return res.redirect('/tasks');
   } catch (error) {
     return next(error);

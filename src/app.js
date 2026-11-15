@@ -7,6 +7,7 @@ const connectPgSimple = require('connect-pg-simple');
 const methodOverride = require('method-override');
 const pool = require('./db');
 const attachLocals = require('./middleware/locals');
+const { i18n, switchLanguage } = require('./middleware/i18n');
 const authRoutes = require('./routes/auth');
 const taskRoutes = require('./routes/tasks');
 
@@ -25,6 +26,8 @@ app.set('trust proxy', 1);
 app.use(express.urlencoded({ extended: false }));
 app.use(methodOverride('_method'));
 app.use(express.static(path.join(__dirname, '..', 'public')));
+
+app.use(i18n);
 
 app.get('/health', async (req, res) => {
   try {
@@ -50,6 +53,8 @@ app.use(session({
 }));
 app.use(attachLocals);
 
+app.get('/lang/:lang', switchLanguage);
+
 app.get('/', (req, res) => {
   res.redirect(req.session.user ? '/tasks' : '/login');
 });
@@ -57,14 +62,21 @@ app.use(authRoutes);
 app.use('/tasks', taskRoutes);
 
 app.use((req, res) => {
-  res.status(404).render('errors/404', { title: 'Không tìm thấy trang' });
+  res.status(404).render('errors/404', { title: req.t('err.404Title') });
 });
 
 app.use((error, req, res, next) => {
   console.error(error);
   if (res.headersSent) return next(error);
+  // Lỗi có thể xảy ra trước attachLocals (vd: session store lỗi): đặt giá trị mặc định cho header.
+  const defaults = {
+    currentUser: null, flash: null, currentPath: req.path, currentQuery: {}, currentUrl: '/', clientI18n: '{}',
+  };
+  Object.entries(defaults).forEach(([key, value]) => {
+    if (!(key in res.locals)) res.locals[key] = value;
+  });
   return res.status(500).render('errors/500', {
-    title: 'Đã xảy ra lỗi',
+    title: req.t('err.errorTitle'),
     error: process.env.NODE_ENV === 'development' ? error : null,
   });
 });

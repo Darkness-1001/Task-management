@@ -15,6 +15,8 @@
 - Session được lưu trong PostgreSQL.
 - Giao diện kiểu bảng Kanban: kéo thả thẻ giữa các cột để đổi trạng thái; có thêm chế độ xem Danh sách.
 - Giao diện Sáng/Tối (Light/Dark): mặc định theo hệ điều hành, nhớ lựa chọn của người dùng.
+- Song ngữ Tiếng Việt / English (VI/EN): chọn ở thanh trên cùng hoặc trang đăng nhập; mặc định theo ngôn ngữ trình duyệt.
+- Dropdown tùy biến (bộ lọc, trạng thái, ưu tiên) có icon, dùng được bằng bàn phím và hoạt động cả khi tắt JavaScript.
 
 ## Yêu cầu
 

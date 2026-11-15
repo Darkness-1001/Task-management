@@ -1,6 +1,6 @@
 <%- include('../partials/header') %>
-<nav class="breadcrumbs" aria-label="Đường dẫn">
-  <a href="/tasks">Dự án</a><span>/</span><a href="/tasks">TaskFlow</a><span>/</span>
+<nav class="breadcrumbs" aria-label="<%= t('crumb.aria') %>">
+  <a href="/tasks"><%= t('crumb.projects') %></a><span>/</span><a href="/tasks">TaskFlow</a><span>/</span>
   <span class="breadcrumb-key"><span class="issue-type" aria-hidden="true">✓</span><%= taskKey(task.id) %></span>
 </nav>
 
@@ -9,27 +9,29 @@
     <h1 class="issue-title"><%= task.title %></h1>
     <div class="issue-actions">
       <a href="/tasks/<%= task.id %>/edit" class="btn btn-subtle">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg> Chỉnh sửa
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg> <%= t('show.edit') %>
       </a>
-      <a href="/tasks" class="btn btn-subtle">← Về bảng</a>
+      <a href="/tasks" class="btn btn-subtle">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg> <%= t('show.back') %>
+      </a>
     </div>
 
     <section class="issue-section">
-      <h2>Mô tả</h2>
+      <h2><%= t('show.description') %></h2>
       <% if (task.description) { %>
         <p class="issue-description"><%= task.description %></p>
       <% } else { %>
-        <p class="muted">Chưa có mô tả cho công việc này.</p>
+        <p class="muted"><%= t('show.noDescription') %></p>
       <% } %>
     </section>
 
     <section class="issue-section danger-zone">
       <div>
-        <h2>Xóa công việc</h2>
-        <p class="muted">Hành động này không thể hoàn tác.</p>
+        <h2><%= t('show.deleteTitle') %></h2>
+        <p class="muted"><%= t('show.deleteText') %></p>
       </div>
-      <form method="POST" action="/tasks/<%= task.id %>?_method=DELETE" onsubmit="return confirm('Bạn chắc chắn muốn xóa <%= taskKey(task.id) %>?')">
-        <button class="btn btn-danger" type="submit">Xóa</button>
+      <form method="POST" action="/tasks/<%= task.id %>?_method=DELETE" data-confirm="<%= t('show.confirmDelete', { key: taskKey(task.id) }) %>">
+        <button class="btn btn-danger" type="submit"><%= t('show.delete') %></button>
       </form>
     </section>
   </article>
@@ -37,33 +39,32 @@
   <aside class="issue-side">
     <form method="POST" action="/tasks/<%= task.id %>/status?_method=PATCH" class="status-form">
       <input type="hidden" name="redirectTo" value="/tasks/<%= task.id %>">
-      <label class="sr-only" for="status-select">Trạng thái</label>
-      <select id="status-select" name="status" class="lozenge-select lozenge-lg lozenge-<%= task.status.toLowerCase() %>" data-autosubmit>
+      <select name="status" class="lozenge-select lozenge-lg lozenge-<%= task.status.toLowerCase() %>" aria-label="<%= t('show.statusAria') %>" data-select="lozenge" data-autosubmit>
         <% Object.entries(STATUS_LABELS).forEach(([key, label]) => { %>
           <option value="<%= key %>" <%= task.status === key ? 'selected' : '' %>><%= label %></option>
         <% }) %>
       </select>
-      <noscript><button class="btn btn-subtle btn-small" type="submit">Lưu</button></noscript>
+      <noscript><button class="btn btn-subtle btn-small" type="submit"><%= t('common.save') %></button></noscript>
     </form>
 
     <section class="details">
-      <h2>Chi tiết</h2>
+      <h2><%= t('show.details') %></h2>
       <dl>
-        <dt>Người thực hiện</dt>
+        <dt><%= t('show.assignee') %></dt>
         <dd><span class="avatar avatar-sm"><%= initials(currentUser.name) %></span> <%= currentUser.name %></dd>
-        <dt>Ưu tiên</dt>
+        <dt><%= t('show.priority') %></dt>
         <dd><%- include('../partials/priority', { priority: task.priority, showLabel: true }) %></dd>
-        <dt>Ngày hết hạn</dt>
+        <dt><%= t('show.dueDate') %></dt>
         <dd>
           <% if (task.due_date) { %>
             <span class="due <%= task.due_date < new Date().toISOString().slice(0, 10) && task.status !== 'COMPLETED' ? 'is-overdue' : '' %>"><%= formatDate(task.due_date) %></span>
-          <% } else { %><span class="muted">Không có</span><% } %>
+          <% } else { %><span class="muted"><%= t('show.none') %></span><% } %>
         </dd>
       </dl>
     </section>
     <p class="timestamps">
-      Tạo lúc <%= new Date(task.created_at).toLocaleString('vi-VN') %><br>
-      Cập nhật <%= new Date(task.updated_at).toLocaleString('vi-VN') %>
+      <%= t('show.created', { date: formatDateTime(task.created_at) }) %><br>
+      <%= t('show.updated', { date: formatDateTime(task.updated_at) }) %>
     </p>
   </aside>
 </div>

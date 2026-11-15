@@ -1,4 +1,4 @@
-<span class="priority priority-<%= priority.toLowerCase() %>" title="Ưu tiên: <%= PRIORITY_LABELS[priority] %>">
+<span class="priority priority-<%= priority.toLowerCase() %>" title="<%= t('priority.label', { p: PRIORITY_LABELS[priority] }) %>">
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <% if (priority === 'HIGH') { %><path d="M3.5 9.5L8 5l4.5 4.5M3.5 13L8 8.5l4.5 4.5"/>
     <% } else if (priority === 'MEDIUM') { %><path d="M3 6h10M3 10h10"/>

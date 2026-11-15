@@ -1,25 +1,29 @@
-const STATUS_LABELS = {
-  TODO: 'Chưa làm',
-  IN_PROGRESS: 'Đang làm',
-  COMPLETED: 'Hoàn thành',
-};
+const STATUSES = ['TODO', 'IN_PROGRESS', 'COMPLETED'];
+const PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'];
 
-const PRIORITY_LABELS = {
-  HIGH: 'Cao',
-  MEDIUM: 'Trung bình',
-  LOW: 'Thấp',
-};
-
-// "2026-12-31" -> "31/12/2026"
-function formatDate(value) {
-  if (!value) return '';
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return value.split('-').reverse().join('/');
-  }
-  return new Date(value).toLocaleDateString('vi-VN');
+// Ngày dạng "YYYY-MM-DD" hoặc Date -> chuỗi theo ngôn ngữ.
+// VI: 31/12/2026 · EN: Dec 31, 2026
+function makeFormatDate(lang, locale) {
+  return function formatDate(value) {
+    if (!value) return '';
+    const isDateOnly = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const date = isDateOnly ? new Date(`${value}T00:00:00Z`) : new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    const options = lang === 'en'
+      ? { year: 'numeric', month: 'short', day: 'numeric' }
+      : { year: 'numeric', month: '2-digit', day: '2-digit' };
+    if (isDateOnly) options.timeZone = 'UTC';
+    return date.toLocaleDateString(locale, options);
+  };
 }
 
-// Mã công việc kiểu Jira: TF-12
+function makeFormatDateTime(locale) {
+  return (value) => (value ? new Date(value).toLocaleString(locale, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  }) : '');
+}
+
+// Mã công việc: TF-12
 function taskKey(id) {
   return `TF-${id}`;
 }
@@ -33,16 +37,33 @@ function initials(name) {
   return (first + last).toUpperCase();
 }
 
+// Nhúng JSON an toàn vào thẻ <script>.
+function safeJson(value) {
+  const unsafe = new RegExp(`[<>&${String.fromCharCode(0x2028, 0x2029)}]`, 'g');
+  const backslash = String.fromCharCode(92);
+  return JSON.stringify(value).replace(unsafe, (char) => `${backslash}u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
+// Cần chạy sau middleware i18n (req.t, req.lang).
 function attachLocals(req, res, next) {
+  const { t } = req;
   res.locals.currentUser = req.session.user || null;
   res.locals.flash = req.session.flash || null;
   res.locals.currentPath = req.path;
   res.locals.currentQuery = req.query;
-  res.locals.STATUS_LABELS = STATUS_LABELS;
-  res.locals.PRIORITY_LABELS = PRIORITY_LABELS;
-  res.locals.formatDate = formatDate;
+  res.locals.currentUrl = req.originalUrl;
+  res.locals.STATUS_LABELS = Object.fromEntries(STATUSES.map((key) => [key, t(`status.${key}`)]));
+  res.locals.PRIORITY_LABELS = Object.fromEntries(PRIORITIES.map((key) => [key, t(`priority.${key}`)]));
+  res.locals.formatDate = makeFormatDate(req.lang, res.locals.locale);
+  res.locals.formatDateTime = makeFormatDateTime(res.locals.locale);
   res.locals.taskKey = taskKey;
   res.locals.initials = initials;
+  res.locals.clientI18n = safeJson({
+    'theme.toLight': t('theme.toLight'),
+    'theme.toDark': t('theme.toDark'),
+    'board.empty': t('board.empty'),
+    'msg.statusError': t('msg.statusError'),
+  });
   delete req.session.flash;
   next();
 }

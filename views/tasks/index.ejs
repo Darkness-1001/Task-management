@@ -11,29 +11,30 @@
     return '/tasks' + (s ? '?' + s : '');
   };
   const backUrl = query({ view: view === 'list' ? 'list' : '' });
+  const percentDone = stats.total ? Math.round(stats.completed / stats.total * 100) : 0;
 %>
 
-<nav class="breadcrumbs" aria-label="Đường dẫn">
-  <a href="/tasks">Dự án</a><span>/</span><a href="/tasks">TaskFlow</a>
+<nav class="breadcrumbs" aria-label="<%= t('crumb.aria') %>">
+  <a href="/tasks"><%= t('crumb.projects') %></a><span>/</span><a href="/tasks">TaskFlow</a>
 </nav>
 
 <div class="page-header">
-  <h1>Công việc của tôi</h1>
-  <div class="view-switch" role="tablist" aria-label="Chế độ xem">
-    <a role="tab" href="<%= query({ view: '' }) %>" class="<%= view === 'board' ? 'active' : '' %>" aria-selected="<%= view === 'board' %>">Bảng</a>
-    <a role="tab" href="<%= query({ view: 'list' }) %>" class="<%= view === 'list' ? 'active' : '' %>" aria-selected="<%= view === 'list' %>">Danh sách</a>
+  <h1><%= t('tasks.title') %></h1>
+  <div class="view-switch" role="tablist" aria-label="<%= t('tasks.viewAria') %>">
+    <a role="tab" href="<%= query({ view: '' }) %>" class="<%= view === 'board' ? 'active' : '' %>" aria-selected="<%= view === 'board' %>"><%= t('tasks.viewBoard') %></a>
+    <a role="tab" href="<%= query({ view: 'list' }) %>" class="<%= view === 'list' ? 'active' : '' %>" aria-selected="<%= view === 'list' %>"><%= t('tasks.viewList') %></a>
   </div>
 </div>
 
-<section class="summary" aria-label="Thống kê công việc">
-  <div class="summary-item"><span>Tổng cộng</span><strong><%= stats.total %></strong></div>
-  <div class="summary-item"><span class="dot dot-todo"></span><span>Chưa làm</span><strong><%= stats.todo %></strong></div>
-  <div class="summary-item"><span class="dot dot-progress"></span><span>Đang làm</span><strong><%= stats.in_progress %></strong></div>
-  <div class="summary-item"><span class="dot dot-done"></span><span>Hoàn thành</span><strong><%= stats.completed %></strong></div>
-  <div class="summary-item <%= stats.overdue ? 'summary-danger' : '' %>"><span class="dot dot-overdue"></span><span>Quá hạn</span><strong><%= stats.overdue %></strong></div>
+<section class="summary" aria-label="<%= t('stats.aria') %>">
+  <div class="summary-item"><span><%= t('stats.total') %></span><strong><%= stats.total %></strong></div>
+  <div class="summary-item"><span class="dot dot-todo"></span><span><%= STATUS_LABELS.TODO %></span><strong><%= stats.todo %></strong></div>
+  <div class="summary-item"><span class="dot dot-progress"></span><span><%= STATUS_LABELS.IN_PROGRESS %></span><strong><%= stats.in_progress %></strong></div>
+  <div class="summary-item"><span class="dot dot-done"></span><span><%= STATUS_LABELS.COMPLETED %></span><strong><%= stats.completed %></strong></div>
+  <div class="summary-item <%= stats.overdue ? 'summary-danger' : '' %>"><span class="dot dot-overdue"></span><span><%= t('stats.overdue') %></span><strong><%= stats.overdue %></strong></div>
   <% if (stats.total) { %>
-    <div class="progress" title="<%= Math.round(stats.completed / stats.total * 100) %>% hoàn thành">
-      <div class="progress-bar" style="width: <%= Math.round(stats.completed / stats.total * 100) %>%"></div>
+    <div class="progress" title="<%= t('stats.percentDone', { n: percentDone }) %>">
+      <div class="progress-bar" style="width: <%= percentDone %>%"></div>
     </div>
   <% } %>
 </section>
@@ -42,23 +43,23 @@
   <% if (view === 'list') { %><input type="hidden" name="view" value="list"><% } %>
   <div class="input-icon">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
-    <input type="search" name="search" value="<%= filters.search %>" placeholder="Tìm trong bảng" aria-label="Tìm kiếm">
+    <input type="search" name="search" value="<%= filters.search %>" placeholder="<%= t('filter.search') %>" aria-label="<%= t('filter.search') %>">
   </div>
-  <select name="status" aria-label="Lọc trạng thái" data-autosubmit>
-    <option value="">Trạng thái</option>
+  <select name="status" aria-label="<%= t('filter.status') %>" data-select="filter" data-label="<%= t('filter.status') %>" data-autosubmit>
+    <option value=""><%= t('filter.allStatuses') %></option>
     <% Object.entries(STATUS_LABELS).forEach(([key, label]) => { %>
       <option value="<%= key %>" <%= filters.status === key ? 'selected' : '' %>><%= label %></option>
     <% }) %>
   </select>
-  <select name="priority" aria-label="Lọc ưu tiên" data-autosubmit>
-    <option value="">Ưu tiên</option>
+  <select name="priority" aria-label="<%= t('filter.priority') %>" data-select="filter" data-label="<%= t('filter.priority') %>" data-autosubmit>
+    <option value=""><%= t('filter.allPriorities') %></option>
     <% Object.entries(PRIORITY_LABELS).forEach(([key, label]) => { %>
       <option value="<%= key %>" <%= filters.priority === key ? 'selected' : '' %>><%= label %></option>
     <% }) %>
   </select>
-  <button class="btn btn-subtle" type="submit">Lọc</button>
+  <button class="btn btn-subtle" type="submit"><%= t('filter.apply') %></button>
   <% if (hasFilter) { %>
-    <a class="btn btn-link" href="<%= view === 'list' ? '/tasks?view=list' : '/tasks' %>">Xóa bộ lọc</a>
+    <a class="btn btn-link" href="<%= view === 'list' ? '/tasks?view=list' : '/tasks' %>"><%= t('filter.clear') %></a>
   <% } %>
 </form>
 
@@ -67,28 +68,28 @@
     <div class="empty-art" aria-hidden="true">
       <svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="15.5" y="4" width="5" height="7" rx="1.5"/></svg>
     </div>
-    <h2>Bảng của bạn đang trống</h2>
-    <p>Tạo công việc đầu tiên để bắt đầu theo dõi tiến độ.</p>
-    <a href="/tasks/new" class="btn btn-primary">Tạo công việc</a>
+    <h2><%= t('empty.boardTitle') %></h2>
+    <p><%= t('empty.boardText') %></p>
+    <a href="/tasks/new" class="btn btn-primary"><%= t('empty.create') %></a>
   </div>
 <% } else if (view === 'list') { %>
   <% if (!tasks.length) { %>
     <div class="empty-state empty-compact">
-      <h2>Không có công việc phù hợp</h2>
-      <p>Thử thay đổi từ khóa hoặc bộ lọc.</p>
+      <h2><%= t('empty.noMatchTitle') %></h2>
+      <p><%= t('empty.noMatchText') %></p>
     </div>
   <% } else { %>
     <div class="table-wrap">
       <table class="issue-table">
         <thead>
           <tr>
-            <th scope="col">Mã</th>
-            <th scope="col">Tiêu đề</th>
-            <th scope="col">Trạng thái</th>
-            <th scope="col">Ưu tiên</th>
-            <th scope="col">Hạn</th>
-            <th scope="col">Cập nhật</th>
-            <th scope="col"><span class="sr-only">Người thực hiện</span></th>
+            <th scope="col"><%= t('table.key') %></th>
+            <th scope="col"><%= t('table.title') %></th>
+            <th scope="col"><%= t('table.status') %></th>
+            <th scope="col"><%= t('table.priority') %></th>
+            <th scope="col"><%= t('table.due') %></th>
+            <th scope="col"><%= t('table.updated') %></th>
+            <th scope="col"><span class="sr-only"><%= t('table.assignee') %></span></th>
           </tr>
         </thead>
         <tbody>
@@ -99,12 +100,12 @@
               <td>
                 <form method="POST" action="/tasks/<%= task.id %>/status?_method=PATCH" class="status-form">
                   <input type="hidden" name="redirectTo" value="<%= backUrl %>">
-                  <select name="status" class="lozenge-select lozenge-<%= task.status.toLowerCase() %>" aria-label="Trạng thái của <%= taskKey(task.id) %>" data-autosubmit>
+                  <select name="status" class="lozenge-select lozenge-<%= task.status.toLowerCase() %>" aria-label="<%= t('table.statusOf', { key: taskKey(task.id) }) %>" data-select="lozenge" data-autosubmit>
                     <% Object.entries(STATUS_LABELS).forEach(([key, label]) => { %>
                       <option value="<%= key %>" <%= task.status === key ? 'selected' : '' %>><%= label %></option>
                     <% }) %>
                   </select>
-                  <noscript><button class="btn btn-subtle btn-small" type="submit">Lưu</button></noscript>
+                  <noscript><button class="btn btn-subtle btn-small" type="submit"><%= t('common.save') %></button></noscript>
                 </form>
               </td>
               <td><%- include('../partials/priority', { priority: task.priority, showLabel: true }) %></td>
@@ -122,7 +123,7 @@
     </div>
   <% } %>
 <% } else { %>
-  <p class="board-hint">Kéo thả thẻ giữa các cột để đổi trạng thái.</p>
+  <p class="board-hint"><%= t('board.hint') %></p>
   <div class="board" data-board>
     <% columns.forEach(column => { %>
       <section class="column" data-status="<%= column.key %>" aria-label="<%= STATUS_LABELS[column.key] %>">
@@ -153,21 +154,20 @@
               </footer>
               <form method="POST" action="/tasks/<%= task.id %>/status?_method=PATCH" class="card-move">
                 <input type="hidden" name="redirectTo" value="<%= backUrl %>">
-                <label class="sr-only" for="move-<%= task.id %>">Chuyển <%= taskKey(task.id) %> sang</label>
-                <select id="move-<%= task.id %>" name="status" data-autosubmit data-card-status>
+                <select name="status" aria-label="<%= t('board.moveTo', { key: taskKey(task.id) }) %>" data-select="compact" data-autosubmit data-card-status>
                   <% Object.entries(STATUS_LABELS).forEach(([key, label]) => { %>
                     <option value="<%= key %>" <%= task.status === key ? 'selected' : '' %>><%= label %></option>
                   <% }) %>
                 </select>
-                <noscript><button class="btn btn-subtle btn-small" type="submit">Lưu</button></noscript>
+                <noscript><button class="btn btn-subtle btn-small" type="submit"><%= t('common.save') %></button></noscript>
               </form>
             </article>
           <% }) %>
-          <% if (!column.tasks.length) { %><p class="column-empty" data-empty>Không có công việc</p><% } %>
+          <% if (!column.tasks.length) { %><p class="column-empty" data-empty><%= t('board.empty') %></p><% } %>
         </div>
         <% if (column.key === 'TODO') { %>
           <a class="column-add" href="/tasks/new">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Tạo công việc
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> <%= t('empty.create') %>
           </a>
         <% } %>
       </section>

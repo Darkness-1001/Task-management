@@ -5,20 +5,19 @@
     <span class="brand-name">TaskFlow</span>
   </a>
   <div class="auth-heading">
-    <p class="eyebrow">Chào mừng trở lại</p>
-    <h1>Đăng nhập</h1>
-    <p>Tiếp tục quản lý công việc của bạn.</p>
+    <h1><%= t('auth.loginTitle') %></h1>
+    <p><%= t('auth.loginSubtitle') %></p>
   </div>
   <%- include('../partials/errors') %>
   <form method="POST" action="/login" class="form-stack">
-    <label>Email
-      <input type="email" name="email" value="<%= values.email || '' %>" autocomplete="email" placeholder="ban@example.com" required autofocus>
+    <label><%= t('auth.email') %>
+      <input type="email" name="email" value="<%= values.email || '' %>" autocomplete="email" placeholder="<%= t('auth.emailPlaceholder') %>" required autofocus>
     </label>
-    <label>Mật khẩu
-      <input type="password" name="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required>
+    <label><%= t('auth.password') %>
+      <input type="password" name="password" autocomplete="current-password" placeholder="<%= t('auth.passwordPlaceholder') %>" required>
     </label>
-    <button class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
+    <button class="btn btn-primary btn-block" type="submit"><%= t('auth.loginButton') %></button>
   </form>
-  <p class="auth-switch">Chưa có tài khoản? <a href="/register">Đăng ký ngay</a></p>
+  <p class="auth-switch"><%= t('auth.noAccount') %> <a href="/register"><%= t('auth.registerLink') %></a></p>
 </section>
 <%- include('../partials/footer') %>
