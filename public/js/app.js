@@ -471,17 +471,42 @@
     if (select.syncCustom) select.syncCustom();
   }
 
+  function updateSummary(fromStatus, status, pastDue) {
+    var stat = function (key) { return document.querySelector('[data-stat="' + key + '"]'); };
+    var from = stat(fromStatus);
+    var to = stat(status);
+    from.textContent = Number(from.textContent) - 1;
+    to.textContent = Number(to.textContent) + 1;
+    if (pastDue) {
+      var overdue = stat('overdue');
+      var delta = Number(fromStatus === 'COMPLETED') - Number(status === 'COMPLETED');
+      var count = Number(overdue.textContent) + delta;
+      overdue.textContent = count;
+      overdue.parentElement.classList.toggle('summary-danger', count > 0);
+    }
+    var progress = document.querySelector('.summary .progress');
+    var percent = Math.round(Number(stat('COMPLETED').textContent) / Number(stat('total').textContent) * 100);
+    progress.title = t('stats.percentDone').replace('{n}', percent);
+    progress.querySelector('.progress-bar').style.width = percent + '%';
+  }
+
   function moveCard(card, status, beforeEl) {
     if (!board) return;
     var fromBody = card.parentElement;
     var fromNext = card.nextElementSibling;
     var fromStatus = fromBody.closest('.column').dataset.status;
+    if (card.classList.contains('is-saving')) {
+      setCardSelect(card, fromStatus);
+      return;
+    }
     var column = board.querySelector('.column[data-status="' + status + '"]');
     if (!column) return;
     var body = column.querySelector('[data-dropzone]');
     var changed = fromStatus !== status;
+    var focused = card.contains(document.activeElement) ? document.activeElement : null;
 
     if (beforeEl) body.insertBefore(card, beforeEl); else body.appendChild(card);
+    if (focused) focused.focus({ preventScroll: true });
     setCardSelect(card, status);
     refreshColumns();
     if (!changed) return;
@@ -498,6 +523,16 @@
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
           if (!res.ok || !data.ok) throw new Error(data.message || t('msg.statusError'));
+          if ((card.dataset.repeat !== 'none' && status === 'COMPLETED')
+              || (board.dataset.statusFilter && board.dataset.statusFilter !== status)
+              || (board.dataset.dueFilter === 'overdue' && status === 'COMPLETED')) {
+            window.location.reload();
+            return;
+          }
+          var due = card.querySelector('.due');
+          var pastDue = card.dataset.pastDue === 'true';
+          if (due) due.classList.toggle('is-overdue', pastDue && status !== 'COMPLETED');
+          updateSummary(fromStatus, status, pastDue);
         });
       })
       .catch(function (error) {
@@ -515,7 +550,10 @@
 
     board.addEventListener('dragstart', function (event) {
       var card = event.target.closest && event.target.closest('.card');
-      if (!card) return;
+      if (!card || card.classList.contains('is-saving')) {
+        event.preventDefault();
+        return;
+      }
       closeSelect(false);
       dragged = card;
       card.classList.add('is-dragging');
@@ -558,4 +596,74 @@
       });
     });
   }
+})();
+
+(function () {
+  const badge = document.querySelector('[data-alert-count]');
+  if (!badge) return;
+  async function refreshAlerts() {
+    try {
+      const response = await fetch('/workspace/alerts?count=1');
+      if (response.redirected) return;
+      const { count } = await response.json();
+      if (badge.textContent && Number(badge.textContent) !== count && location.pathname === '/workspace/alerts') {
+        location.reload();
+        return;
+      }
+      badge.hidden = !count;
+      badge.textContent = count;
+    } catch {
+      // Thử lại ở lần làm mới tiếp theo.
+    }
+  }
+  refreshAlerts();
+  setInterval(refreshAlerts, 60000);
+
+  function countdown(output, seconds) {
+    const end = Date.now() + seconds * 1000;
+    const title = document.title;
+    function renderTime() {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      const time = [Math.floor(left / 60), left % 60].map(n => String(n).padStart(2, '0')).join(':');
+      output.textContent = left ? time : output.dataset.done;
+      document.title = output.textContent + ' · ' + title;
+      if (left) setTimeout(renderTime, 500);
+    }
+    renderTime();
+  }
+  const mode = document.querySelector('[data-focus-mode]');
+  if (mode) {
+    function setFocusMode(enabled) {
+      document.body.classList.toggle('focus-mode', enabled);
+      mode.textContent = enabled ? mode.dataset.show : mode.dataset.hide;
+    }
+    mode.addEventListener('click', () => setFocusMode(!document.body.classList.contains('focus-mode')));
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') setFocusMode(false);
+    });
+  }
+  const timer = document.querySelector('[data-timer]');
+  if (timer) countdown(timer, Number(timer.dataset.timer));
+  document.querySelector('[data-break]')?.addEventListener('click', function () {
+    this.hidden = true;
+    const rest = document.querySelector('[data-rest]');
+    rest.hidden = false;
+    countdown(rest, 300);
+  });
+  document.querySelector('[data-import]')?.addEventListener('submit', async function (event) {
+    const file = this.querySelector('[data-file]').files[0];
+    if (!file) return;
+    event.preventDefault();
+    const button = this.querySelector('button');
+    button.disabled = true;
+    try {
+      const response = await fetch(this.action, { method:'POST', body:file, headers:{ 'Content-Type':'application/json' } });
+      if (response.redirected) location.assign(response.url);
+      else window.alert(window.TASKFLOW_I18N.invalid);
+    } catch {
+      window.alert(window.TASKFLOW_I18N.invalid);
+    } finally {
+      button.disabled = false;
+    }
+  });
 })();

@@ -1,0 +1,16 @@
+<%- include('../partials/header') %>
+<div class="page-header"><h1><%= title %></h1></div>
+<p class="board-hint"><%= t('work.week') %></p>
+<div class="project-grid">
+  <% for (const field of ['done','minutes','habits']) { %>
+    <section class="project-card">
+      <h2><%= t('work.stat' + field) %></h2>
+      <strong class="stat-value"><%= days.reduce((sum,d)=>sum+d[field],0) %></strong>
+      <% const peak=Math.max(1,...days.map(d=>d[field])); %>
+      <% for (const d of days) { %>
+        <div class="stat-row"><span><%= formatDate(d.day) %></span><progress aria-label="<%= formatDate(d.day) %>" max="<%= peak %>" value="<%= d[field] %>"></progress><strong><%= d[field] %></strong></div>
+      <% } %>
+    </section>
+  <% } %>
+</div>
+<%- include('../partials/footer') %>

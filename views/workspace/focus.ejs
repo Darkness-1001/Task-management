@@ -1,0 +1,28 @@
+<%- include('../partials/header') %>
+<div class="page-header"><h1><%= title %></h1></div>
+<section class="project-card focus-panel">
+  <% if (session) { %>
+    <button type="button" class="btn btn-subtle" data-focus-mode data-hide="<%= t('work.full') %>" data-show="<%= t('work.exit') %>"><%= t('work.full') %></button>
+    <h2><%= session.title || t('work.focus') %></h2>
+    <output class="timer" data-timer="<%= session.remaining %>" data-done="<%= t('work.done') %>" aria-live="off"></output>
+    <form method="post" action="/workspace/focus/end">
+      <button class="btn btn-primary" name="id" value="<%= session.id %>"><%= t('work.finish') %></button>
+    </form>
+  <% } else { %>
+    <form class="form-stack" method="post" action="/workspace/focus/start">
+      <label><%= t('table.title') %>
+        <select name="task">
+          <option value=""><%= t('work.free') %></option>
+          <% for (const task of tasks) { %>
+            <option value="<%= task.id %>" <%= currentQuery.task===String(task.id)?'selected':'' %>><%= task.title %></option>
+          <% } %>
+        </select>
+      </label>
+      <label><%= t('work.duration') %><input type="number" name="minutes" value="25" min="1" max="120" required></label>
+      <button class="btn btn-primary"><%= t('work.begin') %></button>
+    </form>
+    <button class="btn btn-subtle" data-break><%= t('work.break') %></button>
+    <output class="timer" data-rest data-done="<%= t('work.done') %>" hidden></output>
+  <% } %>
+</section>
+<%- include('../partials/footer') %>

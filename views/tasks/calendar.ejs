@@ -1,0 +1,56 @@
+<%
+  const monthName = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+  const byDate = new Map();
+  tasks.forEach(task => {
+    if (!byDate.has(task.due_date)) byDate.set(task.due_date, []);
+    byDate.get(task.due_date).push(task);
+  });
+  const cellCount = Math.ceil((calendar.offset + calendar.days) / 7) * 7;
+%>
+<section aria-labelledby="calendar-heading">
+  <div class="calendar-heading">
+    <h2 id="calendar-heading"><%= monthName.format(calendar.first) %></h2>
+    <nav class="issue-actions" aria-labelledby="calendar-heading">
+      <% if (calendar.previous) { %>
+        <a class="btn btn-subtle" href="<%= query({ month: calendar.previous }) %>"><%= t('calendar.previous') %></a>
+      <% } %>
+      <a class="btn btn-subtle" href="<%= query({ month: '' }) %>"><%= t('calendar.current') %></a>
+      <% if (calendar.next) { %>
+        <a class="btn btn-subtle" href="<%= query({ month: calendar.next }) %>"><%= t('calendar.next') %></a>
+      <% } %>
+    </nav>
+  </div>
+  <div class="table-wrap">
+    <table class="calendar-table" aria-labelledby="calendar-heading">
+      <thead>
+        <tr>
+          <% for (let index = 0; index < 7; index++) { %>
+            <th scope="col"><%= weekday.format(Date.UTC(2024, 0, index + 1)) %></th>
+          <% } %>
+        </tr>
+      </thead>
+      <tbody>
+        <% for (let cell = 0; cell < cellCount; cell++) { %>
+          <% if (cell % 7 === 0) { %><tr><% } %>
+          <% const day = cell - calendar.offset + 1; %>
+          <% if (day < 1 || day > calendar.days) { %>
+            <td class="calendar-blank"></td>
+          <% } else { %>
+            <% const date = calendar.month + '-' + String(day).padStart(2, '0'); %>
+            <td>
+              <a href="/workspace/plan?day=<%= date %>"><time datetime="<%= date %>" aria-label="<%= formatDate(date) %>"><%= day %></time></a>
+              <% (byDate.get(date) || []).forEach(task => { %>
+                <a class="calendar-task calendar-task-<%= task.status.toLowerCase() %>" href="/tasks/<%= task.id %>">
+                  <span class="sr-only"><%= STATUS_LABELS[task.status] %> </span><%= task.start_time %> <%= task.title %>
+                </a>
+              <% }) %>
+            </td>
+          <% } %>
+          <% if (cell % 7 === 6) { %></tr><% } %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+  <% if (!tasks.length) { %><p class="calendar-empty muted"><%= t('calendar.noTasks') %></p><% } %>
+</section>

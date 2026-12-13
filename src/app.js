@@ -10,6 +10,7 @@ const attachLocals = require('./middleware/locals');
 const { i18n, switchLanguage } = require('./middleware/i18n');
 const authRoutes = require('./routes/auth');
 const taskRoutes = require('./routes/tasks');
+const projectRoutes = require('./routes/projects');
 
 const app = express();
 const PgSession = connectPgSimple(session);
@@ -23,11 +24,10 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
 app.set('trust proxy', 1);
 
+app.use(express.static(path.join(__dirname, '..', 'public')));
+app.use(i18n);
 app.use(express.urlencoded({ extended: false }));
 app.use(methodOverride('_method'));
-app.use(express.static(path.join(__dirname, '..', 'public')));
-
-app.use(i18n);
 
 app.get('/health', async (req, res) => {
   try {
@@ -60,6 +60,8 @@ app.get('/', (req, res) => {
 });
 app.use(authRoutes);
 app.use('/tasks', taskRoutes);
+app.use('/projects', projectRoutes);
+app.use('/workspace', require('./routes/workspace'));
 
 app.use((req, res) => {
   res.status(404).render('errors/404', { title: req.t('err.404Title') });
@@ -70,7 +72,7 @@ app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   // Lỗi có thể xảy ra trước attachLocals (vd: session store lỗi): đặt giá trị mặc định cho header.
   const defaults = {
-    currentUser: null, flash: null, currentPath: req.path, currentQuery: {}, currentUrl: '/', clientI18n: '{}',
+    isAdmin: false, currentUser: null, flash: null, currentPath: req.path, currentQuery: {}, currentUrl: '/', clientI18n: '{}',
   };
   Object.entries(defaults).forEach(([key, value]) => {
     if (!(key in res.locals)) res.locals[key] = value;
@@ -81,6 +83,12 @@ app.use((error, req, res, next) => {
   });
 });
 
-app.listen(port, () => {
-  console.log(`Task Management đang chạy tại http://localhost:${port}`);
+require('./db/init')().then(() => {
+  app.listen(port, () => {
+    console.log(`Task Management đang chạy tại http://localhost:${port}`);
+  });
+}).catch((error) => {
+  console.error('Không thể cập nhật cơ sở dữ liệu:', error.message);
+  process.exitCode = 1;
+  return pool.end();
 });

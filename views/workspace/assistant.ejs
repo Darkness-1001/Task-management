@@ -1,0 +1,28 @@
+<%- include('../partials/header') %>
+<div class="page-header"><h1><%= title %></h1></div>
+<div class="work-layout">
+  <section class="project-card">
+    <% if (model) { %>
+      <form class="form-stack" method="post" data-assistant
+        data-waiting="<%= t('work.waiting') %>" data-writing="<%= t('work.writing') %>"
+        data-stopped="<%= t('work.stopped') %>" data-interrupted="<%= t('work.interrupted') %>">
+        <label><%= t('work.question') %><textarea name="question" rows="4" maxlength="1000" required><%= question %></textarea></label>
+        <button type="submit" class="btn btn-primary"><%= t('work.ask') %></button>
+        <button type="button" class="btn btn-subtle" data-stop hidden><%= t('work.stop') %></button>
+      </form>
+      <p role="status" class="muted" data-status hidden></p>
+      <p role="alert" class="section-message section-danger" data-error <%= problem ? '' : 'hidden' %>><%= problem %></p>
+      <p class="issue-description" data-answer <%= answer ? '' : 'hidden' %>><%= answer %></p>
+      <script src="/js/assistant.js" defer></script>
+    <% } else { %><p><%= t('work.config') %></p><% } %>
+  </section>
+  <section class="project-card">
+    <h2><%= t('work.suggest') %></h2>
+    <% if (!tasks.length) { %><p><%= t('work.empty') %></p><% } %>
+    <% for (const task of tasks) { %>
+      <a href="/tasks/<%= task.id %>"><%= task.title %></a>
+      <small><%= PRIORITY_LABELS[task.priority] %> · <%= formatDate(task.day) || t('filter.due.none') %> · <%= t('work.minutes',{n:task.minutes}) %></small>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/footer') %>

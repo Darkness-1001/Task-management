@@ -1,0 +1,23 @@
+<%- include('../partials/header') %>
+<div class="page-header">
+  <h1><%= title %></h1>
+  <a href="/projects/new" class="btn btn-primary"><%= t('projects.new') %></a>
+</div>
+<% if (!projects.length) { %>
+  <div class="empty-state"><p><%= t('projects.empty') %></p></div>
+<% } else { %>
+  <div class="project-grid">
+    <% projects.forEach(project => { %>
+      <article class="project-card">
+        <h2><a href="/tasks?project=<%= project.id %>"><%= project.name %></a></h2>
+        <% if (project.description) { %><p class="issue-description muted"><%= project.description %></p><% } %>
+        <p class="muted"><%= t('projects.progress', { completed: project.completed, total: project.active }) %></p>
+        <div class="project-actions">
+          <a class="btn btn-subtle" href="/tasks?project=<%= project.id %>"><%= t('projects.openTasks') %></a>
+          <a class="btn btn-subtle" href="/projects/<%= project.id %>/edit"><%= t('show.edit') %></a>
+        </div>
+      </article>
+    <% }) %>
+  </div>
+<% } %>
+<%- include('../partials/footer') %>

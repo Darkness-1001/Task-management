@@ -1,34 +1,37 @@
 const express = require('express');
 const pool = require('../db');
 const { requireAuth } = require('../middleware/auth');
+const { STATUSES, PRIORITIES, DUE_FILTERS, validId, getProjects, readTaskList, csvCell } = require('./task-list');
 
 const router = express.Router();
-const STATUSES = ['TODO', 'IN_PROGRESS', 'COMPLETED'];
-const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH'];
 
 router.use(requireAuth);
 
-// Id không phải số nguyên dương (vd: /tasks/abc) → 404 thay vì lỗi 500 từ PostgreSQL.
-router.param('id', (req, res, next, id) => {
-  if (!/^\d{1,9}$/.test(id) || Number(id) < 1) {
-    return res.status(404).render('errors/404', { title: req.t('err.notFound') });
-  }
-  return next();
-});
+function notFound(req, res) {
+  return res.status(404).render('errors/404', { title: req.t('err.notFound') });
+}
 
-function cleanTask(body) {
+router.param('id', (req, res, next, id) => validId(id) ? next() : notFound(req, res));
+router.param('stepId', (req, res, next, id) => validId(id) ? next() : notFound(req, res));
+
+function cleanTask(body = {}) {
   return {
     title: String(body.title || '').trim(),
     description: String(body.description || '').trim(),
     status: String(body.status || 'TODO'),
     priority: String(body.priority || 'MEDIUM'),
-    dueDate: body.dueDate || null,
+    due_date: body.dueDate ? String(body.dueDate) : null,
+    parent_id: body.parentId || null,
+    recurrence: body.recurrence || 'none',
+    start_time: body.startTime || null,
+    minutes: Number(body.minutes || 30),
+    remind_before: body.remindBefore ? Number(body.remindBefore) : null,
+    project_id: body.projectId === undefined ? undefined : String(body.projectId) || null,
   };
 }
 
-// Kiểm tra cả định dạng YYYY-MM-DD lẫn ngày có thật (loại 2026-02-31).
 function isValidDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
@@ -38,212 +41,290 @@ function validateTask(task, t) {
   if (!task.title || task.title.length > 200) errors.push(t('v.title'));
   if (!STATUSES.includes(task.status)) errors.push(t('v.status'));
   if (!PRIORITIES.includes(task.priority)) errors.push(t('v.priority'));
-  if (task.dueDate && !isValidDate(task.dueDate)) errors.push(t('v.dueDate'));
+  if (task.due_date && !isValidDate(task.due_date)) errors.push(t('v.dueDate'));
+  if (task.parent_id && !validId(task.parent_id)) errors.push(t('work.invalid'));
+  if (task.project_id && !validId(task.project_id)) errors.push(t('projects.invalidSelection'));
+  if (!['none', 'daily', 'weekly', 'monthly'].includes(task.recurrence)
+      || (task.start_time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(task.start_time))
+      || !Number.isInteger(task.minutes) || task.minutes < 1 || task.minutes > 1440
+      || ![null, 0, 5, 15, 30, 60, 1440].includes(task.remind_before)
+      || (!task.due_date && (task.start_time || task.recurrence !== 'none' || task.remind_before !== null))) {
+    errors.push(t('work.invalidSchedule'));
+  }
   return errors;
 }
 
 async function findOwnedTask(id, userId) {
-  const result = await pool.query(
-    `SELECT id, title, description, status, priority,
-            TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
-            created_at, updated_at
-     FROM tasks WHERE id = $1 AND user_id = $2`,
+  const { rows: [task] } = await pool.query(
+    `SELECT t.id, t.title, t.description, t.status, t.priority, t.project_id, p.name AS project_name,
+            TO_CHAR(t.due_date, 'YYYY-MM-DD') AS due_date,
+            (t.due_date < CURRENT_DATE AND t.status <> 'COMPLETED') AS is_overdue,
+            t.created_at, t.updated_at, t.archived_at, t.recurrence, t.parent_id,
+            TO_CHAR(t.start_time,'HH24:MI') AS start_time, t.minutes, t.remind_before
+     FROM tasks t LEFT JOIN projects p ON p.id = t.project_id AND p.user_id = t.user_id
+     WHERE t.id = $1 AND t.user_id = $2`,
     [id, userId],
   );
-  return result.rows[0];
+  return task;
 }
 
-router.get('/', async (req, res, next) => {
-  const search = String(req.query.search || '').trim();
-  const status = STATUSES.includes(req.query.status) ? req.query.status : '';
-  const priority = PRIORITIES.includes(req.query.priority) ? req.query.priority : '';
-  const view = req.query.view === 'list' ? 'list' : 'board';
-  const values = [req.session.user.id];
-  const conditions = ['user_id = $1'];
-
-  if (search) {
-    values.push(`%${search}%`);
-    conditions.push(`(title ILIKE $${values.length} OR description ILIKE $${values.length})`);
-  }
-  if (status) {
-    values.push(status);
-    conditions.push(`status = $${values.length}`);
-  }
-  if (priority) {
-    values.push(priority);
-    conditions.push(`priority = $${values.length}`);
-  }
-
-  try {
-    const [tasksResult, statsResult] = await Promise.all([
-      pool.query(
-        `SELECT id, title, description, status, priority,
-                TO_CHAR(due_date, 'YYYY-MM-DD') AS due_date,
-                (due_date < CURRENT_DATE AND status <> 'COMPLETED') AS is_overdue,
-                COALESCE(due_date < CURRENT_DATE, false) AS is_past_due,
-                updated_at
-         FROM tasks
-         WHERE ${conditions.join(' AND ')}
-         ORDER BY
-           CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END,
-           due_date ASC NULLS LAST,
-           created_at DESC`,
-        values,
-      ),
-      pool.query(
-        `SELECT COUNT(*)::int AS total,
-                COUNT(*) FILTER (WHERE status = 'TODO')::int AS todo,
-                COUNT(*) FILTER (WHERE status = 'IN_PROGRESS')::int AS in_progress,
-                COUNT(*) FILTER (WHERE status = 'COMPLETED')::int AS completed,
-                COUNT(*) FILTER (WHERE due_date < CURRENT_DATE AND status <> 'COMPLETED')::int AS overdue
-         FROM tasks WHERE user_id = $1`,
-        [req.session.user.id],
-      ),
-    ]);
-
-    const tasks = tasksResult.rows;
-    const columns = STATUSES.map((key) => ({
-      key,
-      tasks: tasks.filter((task) => task.status === key),
-    }));
-
-    res.render('tasks/index', {
-      title: req.t('tasks.title'),
-      tasks,
-      columns,
-      view,
-      stats: statsResult.rows[0],
-      filters: { search, status, priority },
-    });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.get('/new', (req, res) => {
-  res.render('tasks/form', {
-    title: req.t('form.createTitle'), task: {}, errors: [], formAction: '/tasks', method: 'POST',
+router.get('/', async (req, res) => {
+  const userId = req.session.user.id;
+  const { tasks, statsConditions, statsValues, ...list } = await readTaskList(req.query, userId);
+  const [tasksResult, statsResult, projects] = await Promise.all([
+    tasks,
+    pool.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE status = 'TODO')::int AS todo,
+              COUNT(*) FILTER (WHERE status = 'IN_PROGRESS')::int AS in_progress,
+              COUNT(*) FILTER (WHERE status = 'COMPLETED')::int AS completed,
+              COUNT(*) FILTER (WHERE due_date < CURRENT_DATE AND status <> 'COMPLETED')::int AS overdue
+       FROM tasks t WHERE ${statsConditions.join(' AND ')}`,
+      statsValues,
+    ),
+    getProjects(userId),
+  ]);
+  const columns = STATUSES.map((key) => ({
+    key,
+    tasks: tasksResult.rows.filter((task) => task.status === key),
+  }));
+  return res.render('tasks/index', {
+    ...list,
+    title: req.t(list.archived ? 'archive.title' : 'tasks.title'),
+    tasks: tasksResult.rows,
+    columns,
+    stats: statsResult.rows[0],
+    projects,
+    dueFilters: DUE_FILTERS,
   });
 });
 
-router.post('/', async (req, res, next) => {
-  const task = cleanTask(req.body);
-  const errors = validateTask(task, req.t);
-  if (errors.length) {
-    return res.status(422).render('tasks/form', {
-      title: req.t('form.createTitle'), task, errors, formAction: '/tasks', method: 'POST',
-    });
-  }
-
-  try {
-    await pool.query(
-      `INSERT INTO tasks (title, description, status, priority, due_date, user_id)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [task.title, task.description, task.status, task.priority, task.dueDate, req.session.user.id],
-    );
-    req.session.flash = { type: 'success', message: req.t('msg.taskCreated') };
-    res.redirect('/tasks');
-  } catch (error) {
-    next(error);
-  }
+router.get('/export.csv', async (req, res) => {
+  const { tasks } = await readTaskList(req.query, req.session.user.id);
+  const { rows } = await tasks;
+  const headings = ['table.key', 'table.title', 'form.description', 'projects.project', 'table.status',
+    'table.priority', 'table.due', 'archive.date', 'table.updated'];
+  const records = [
+    headings.map((key) => req.t(key)),
+    ...rows.map((task) => [
+      `TF-${task.id}`, task.title, task.description, task.project_name, req.t(`status.${task.status}`),
+      req.t(`priority.${task.priority}`), task.due_date, task.archived_at?.toISOString(),
+      task.updated_at.toISOString(),
+    ]),
+  ];
+  const csv = records.map((record) => record.map(csvCell).join(',')).join('\r\n');
+  return res.set('Cache-Control', 'private, no-store')
+    .attachment('taskflow.csv').type('text/csv; charset=utf-8').send('\uFEFF' + csv + '\r\n');
 });
 
-router.get('/:id', async (req, res, next) => {
-  try {
-    const task = await findOwnedTask(req.params.id, req.session.user.id);
-    if (!task) return res.status(404).render('errors/404', { title: req.t('err.notFound') });
-    return res.render('tasks/show', { title: task.title, task });
-  } catch (error) {
-    return next(error);
-  }
-});
-
-router.get('/:id/edit', async (req, res, next) => {
-  try {
-    const task = await findOwnedTask(req.params.id, req.session.user.id);
-    if (!task) return res.status(404).render('errors/404', { title: req.t('err.notFound') });
-    return res.render('tasks/form', {
-      title: req.t('form.editTitle'), task, errors: [], formAction: `/tasks/${task.id}`, method: 'PUT',
-    });
-  } catch (error) {
-    return next(error);
-  }
-});
-
-router.put('/:id', async (req, res, next) => {
-  const task = cleanTask(req.body);
-  task.id = req.params.id;
-  const errors = validateTask(task, req.t);
-  if (errors.length) {
-    return res.status(422).render('tasks/form', {
-      title: req.t('form.editTitle'), task, errors,
-      formAction: `/tasks/${req.params.id}`, method: 'PUT',
-    });
-  }
-
-  try {
-    const result = await pool.query(
-      `UPDATE tasks
-       SET title = $1, description = $2, status = $3, priority = $4,
-           due_date = $5, updated_at = NOW()
-       WHERE id = $6 AND user_id = $7
-       RETURNING id`,
-      [task.title, task.description, task.status, task.priority, task.dueDate, req.params.id, req.session.user.id],
-    );
-    if (!result.rowCount) return res.status(404).render('errors/404', { title: req.t('err.notFound') });
-    req.session.flash = { type: 'success', message: req.t('msg.taskUpdated') };
-    return res.redirect(`/tasks/${req.params.id}`);
-  } catch (error) {
-    return next(error);
-  }
-});
-
-// Chỉ cho phép quay về đường dẫn nội bộ thuộc /tasks (tránh open redirect).
-function safeRedirect(value) {
-  const target = String(value || '');
-  return /^\/tasks(?:[/?]|$)/.test(target) ? target : '/tasks';
+async function renderForm(req, res, task, errors = []) {
+  const projects = await getProjects(req.session.user.id);
+  return res.status(errors.length ? 422 : 200).render('tasks/form', {
+    title: req.t(task.id ? 'form.editTitle' : 'form.createTitle'),
+    task,
+    errors,
+    projects,
+  });
 }
 
-router.patch('/:id/status', async (req, res, next) => {
-  const status = String(req.body.status || '');
+router.get('/new', async (req, res) => {
+  if (validId(req.query.parent)) {
+    const parent = await findOwnedTask(req.query.parent, req.session.user.id);
+    if (!parent) return notFound(req,res);
+    return renderForm(req,res,{parent_id:parent.id,project_id:parent.project_id});
+  }
+  const projectId = validId(req.query.project) ? Number(req.query.project) : null;
+  return renderForm(req, res, { project_id: projectId });
+});
+
+router.get('/:id', async (req, res) => {
+  const task = await findOwnedTask(req.params.id, req.session.user.id);
+  if (!task) return notFound(req, res);
+  const { rows: steps } = await pool.query(
+    `SELECT s.id, s.title, s.completed FROM task_steps s
+     JOIN tasks t ON t.id = s.task_id WHERE t.id = $1 AND t.user_id = $2 ORDER BY s.id`,
+    [task.id, req.session.user.id],
+  );
+  const { rows: children } = await pool.query(
+    'SELECT id,title,status FROM tasks WHERE user_id=$1 AND parent_id=$2 ORDER BY id',
+    [req.session.user.id,task.id],
+  );
+  return res.render('tasks/show', { title: task.title, task, steps, children });
+});
+
+router.get('/:id/edit', async (req, res) => {
+  const task = await findOwnedTask(req.params.id, req.session.user.id);
+  if (!task) return notFound(req, res);
+  return renderForm(req, res, task);
+});
+
+async function saveTask(req, res) {
+  const task = { ...cleanTask(req.body), id: req.params.id };
+  const errors = validateTask(task, req.t);
+  if (errors.length) return renderForm(req, res, task, errors);
+
+  const { title, description, status, priority, due_date: dueDate, project_id: projectId } = task;
+  const values = [title, description, status, priority, dueDate, projectId ?? null, req.session.user.id];
+  const schedule = [task.recurrence, task.start_time, task.minutes, task.remind_before];
+  try {
+    const result = task.id
+      ? await pool.query(
+        `UPDATE tasks SET title = $1, description = $2, status = $3, priority = $4, due_date = $5,
+           project_id = CASE WHEN $9 THEN $6 ELSE project_id END, updated_at = NOW(),
+           recurrence = CASE WHEN $14 THEN $10 ELSE recurrence END,
+           start_time = CASE WHEN $14 THEN $11 ELSE start_time END,
+           minutes = CASE WHEN $14 THEN $12 ELSE minutes END,
+           remind_before = CASE WHEN $14 THEN $13 ELSE remind_before END
+         WHERE user_id = $7 AND id = $8`,
+        [...values, task.id, projectId !== undefined, ...schedule, req.body.recurrence !== undefined || !dueDate],
+      )
+      : await pool.query(
+        `INSERT INTO tasks (title, description, status, priority, due_date, project_id, user_id,
+                            recurrence,start_time,minutes,remind_before,parent_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [...values, ...schedule, task.parent_id],
+      );
+    if (!result.rowCount) return notFound(req, res);
+  } catch (error) {
+    if (error.constraint === 'tasks_parent_owner_fkey') return notFound(req,res);
+    if (error.code === '23503' && error.constraint === 'tasks_project_owner_fkey') {
+      return renderForm(req, res, task, [req.t('projects.invalidSelection')]);
+    }
+    throw error;
+  }
+
+  req.session.flash = { type: 'success', message: req.t(task.id ? 'msg.taskUpdated' : 'msg.taskCreated') };
+  if (!task.id && task.parent_id) return res.redirect('/tasks/' + task.parent_id);
+  return res.redirect(task.id ? `/tasks/${task.id}` : projectId ? `/tasks?project=${Number(projectId)}` : '/tasks');
+}
+
+router.post('/', saveTask);
+router.put('/:id', saveTask);
+
+router.patch('/:id/status', async (req, res) => {
+  const status = String(req.body?.status || '');
   const wantsJson = req.accepts(['html', 'json']) === 'json';
-  const redirectTo = safeRedirect(req.body.redirectTo);
+  const target = String(req.body?.redirectTo || '');
+  const redirectTo = /^\/tasks(?:[/?]|$)/.test(target) ? target : '/tasks';
 
   if (!STATUSES.includes(status)) {
     if (wantsJson) return res.status(422).json({ ok: false, message: req.t('msg.invalidStatus') });
     req.session.flash = { type: 'danger', message: req.t('msg.invalidStatus') };
     return res.redirect(redirectTo);
   }
-  try {
-    const result = await pool.query(
-      `UPDATE tasks SET status = $1, updated_at = NOW()
-       WHERE id = $2 AND user_id = $3`,
-      [status, req.params.id, req.session.user.id],
-    );
-    if (wantsJson) {
-      return result.rowCount
-        ? res.json({ ok: true, status })
-        : res.status(404).json({ ok: false, message: req.t('msg.taskNotFound') });
-    }
-    return res.redirect(redirectTo);
-  } catch (error) {
-    return next(error);
+  const result = await pool.query(
+    'UPDATE tasks SET status = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3',
+    [status, req.params.id, req.session.user.id],
+  );
+  if (!result.rowCount) {
+    if (wantsJson) return res.status(404).json({ ok: false, message: req.t('msg.taskNotFound') });
+    return notFound(req, res);
   }
+  return wantsJson ? res.json({ ok: true, status }) : res.redirect(redirectTo);
 });
 
-router.delete('/:id', async (req, res, next) => {
-  try {
-    const result = await pool.query(
-      'DELETE FROM tasks WHERE id = $1 AND user_id = $2',
-      [req.params.id, req.session.user.id],
-    );
-    req.session.flash = result.rowCount
-      ? { type: 'success', message: req.t('msg.taskDeleted') }
-      : { type: 'warning', message: req.t('msg.taskDeleteMissing') };
-    return res.redirect('/tasks');
-  } catch (error) {
-    return next(error);
+router.post('/:id/archive', async (req, res) => {
+  const result = await pool.query(
+    'UPDATE tasks SET archived_at = COALESCE(archived_at, NOW()) WHERE id = $1 AND user_id = $2',
+    [req.params.id, req.session.user.id],
+  );
+  if (!result.rowCount) return notFound(req, res);
+  req.session.flash = { type: 'success', message: req.t('archive.saved') };
+  return res.redirect('/tasks?archived=1');
+});
+
+router.post('/:id/restore', async (req, res) => {
+  const result = await pool.query(
+    'UPDATE tasks SET archived_at = NULL WHERE id = $1 AND user_id = $2',
+    [req.params.id, req.session.user.id],
+  );
+  if (!result.rowCount) return notFound(req, res);
+  req.session.flash = { type: 'success', message: req.t('archive.restored') };
+  return res.redirect(`/tasks/${req.params.id}`);
+});
+
+router.post('/:id/duplicate', async (req, res) => {
+  const copyTask = () => pool.query(
+    `WITH source AS (
+       SELECT id, title, description, priority, due_date, project_id, user_id
+       FROM tasks WHERE id = $1 AND user_id = $2
+     ), copied_task AS (
+       INSERT INTO tasks (title, description, priority, due_date, project_id, user_id)
+       SELECT title, description, priority, due_date, project_id, user_id FROM source
+       RETURNING id
+     ), copied_steps AS (
+       INSERT INTO task_steps (task_id, title)
+       SELECT copied_task.id, s.title
+       FROM copied_task CROSS JOIN source JOIN task_steps s ON s.task_id = source.id
+       ORDER BY s.id
+     )
+     SELECT id FROM copied_task`,
+    [req.params.id, req.session.user.id],
+  );
+  const { rows: [copy] } = await copyTask().catch((error) => {
+    // Đọc lại công việc nếu dự án vừa bị xóa cùng lúc.
+    if (error.code === '23503' && error.constraint === 'tasks_project_owner_fkey') return copyTask();
+    throw error;
+  });
+  if (!copy) return notFound(req, res);
+  req.session.flash = { type: 'success', message: req.t('msg.duplicated') };
+  return res.redirect(`/tasks/${copy.id}`);
+});
+
+router.post('/:id/steps', async (req, res) => {
+  const taskId = req.params.id;
+  const title = String(req.body?.title || '').trim();
+  if (!title || title.length > 200) {
+    req.session.flash = { type: 'danger', message: req.t('steps.invalidTitle') };
+    return res.redirect(`/tasks/${taskId}#steps`);
   }
+  const result = await pool.query(
+    `INSERT INTO task_steps (task_id, title)
+     SELECT id, $1 FROM tasks WHERE id = $2 AND user_id = $3 FOR KEY SHARE`,
+    [title, taskId, req.session.user.id],
+  );
+  if (!result.rowCount) return notFound(req, res);
+  return res.redirect(`/tasks/${taskId}#steps`);
+});
+
+router.patch('/:id/steps/:stepId', async (req, res) => {
+  const { id, stepId } = req.params;
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : null;
+  const completed = req.body?.completed;
+  if ((title !== null && (!title.length || title.length > 200))
+      || (title === null && !['true', 'false'].includes(completed))) {
+    req.session.flash = { type: 'danger', message: req.t('steps.invalidEdit') };
+    return res.redirect(`/tasks/${id}#steps`);
+  }
+  const result = await pool.query(
+    `UPDATE task_steps s SET title = COALESCE($1, s.title), completed = COALESCE($2, s.completed)
+     FROM tasks t WHERE t.id = s.task_id AND t.id = $3 AND t.user_id = $4 AND s.id = $5`,
+    [title, title === null ? completed : null, id, req.session.user.id, stepId],
+  );
+  if (!result.rowCount) return notFound(req, res);
+  return res.redirect(`/tasks/${id}#steps`);
+});
+
+router.delete('/:id/steps/:stepId', async (req, res) => {
+  const { id, stepId } = req.params;
+  const result = await pool.query(
+    `DELETE FROM task_steps s USING tasks t
+     WHERE t.id = s.task_id AND t.id = $1 AND t.user_id = $2 AND s.id = $3`,
+    [id, req.session.user.id, stepId],
+  );
+  if (!result.rowCount) return notFound(req, res);
+  return res.redirect(`/tasks/${id}#steps`);
+});
+
+router.delete('/:id', async (req, res) => {
+  const result = await pool.query(
+    'DELETE FROM tasks WHERE id = $1 AND user_id = $2 RETURNING archived_at',
+    [req.params.id, req.session.user.id],
+  );
+  req.session.flash = result.rowCount
+    ? { type: 'success', message: req.t('msg.taskDeleted') }
+    : { type: 'warning', message: req.t('msg.taskDeleteMissing') };
+  return res.redirect(result.rows[0]?.archived_at ? '/tasks?archived=1' : '/tasks');
 });
 
 module.exports = router;

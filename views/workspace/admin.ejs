@@ -1,0 +1,23 @@
+<%- include('../partials/header') %>
+<div class="page-header"><h1><%= title %> · <%= users.length %></h1></div>
+<div class="table-wrap">
+  <table class="issue-table">
+    <thead><tr><th>ID</th><th><%= t('work.account') %></th><th><%= t('stats.total') %></th><th><%= t('work.access') %></th></tr></thead>
+    <tbody>
+      <% for (const user of users) { %>
+        <tr>
+          <td><%= user.id %></td><td><%= user.name %> · <%= user.email %></td><td><%= user.total %></td>
+          <td>
+            <% if (currentUser.id !== user.id) { %>
+              <form method="post" action="/workspace/admin/access" data-confirm="<%= t('work.change',{name:user.name}) %>">
+                <input type="hidden" name="id" value="<%= user.id %>">
+                <button class="btn btn-subtle" name="disabled" value="<%= !user.disabled %>"><%= t(user.disabled?'work.enable':'work.disable') %></button>
+              </form>
+            <% } else { %><%= t('work.admin') %><% } %>
+          </td>
+        </tr>
+      <% } %>
+    </tbody>
+  </table>
+</div>
+<%- include('../partials/footer') %>

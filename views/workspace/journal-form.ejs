@@ -1,0 +1,10 @@
+<form class="form-stack" method="post" action="/workspace/<%= name %>/save">
+  <input type="hidden" name="id" value="<%= entry.id %>">
+  <label><%= t('work.title') %><input name="title" value="<%= entry.title %>" maxlength="200" required></label>
+  <label><%= t('work.body') %><textarea name="body" rows="4" maxlength="5000"><%= entry.body %></textarea></label>
+  <% if (name === 'goals') { %>
+    <label><%= t('form.dueDate') %><input type="date" name="deadline" value="<%= entry.deadline %>"></label>
+    <label><%= t('work.progress') %><input name="progress" type="number" min="0" max="100" value="<%= entry.progress || 0 %>" required></label>
+  <% } %>
+  <button class="btn btn-primary"><%= t('common.save') %></button>
+</form>

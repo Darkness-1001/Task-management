@@ -1,3 +1,4 @@
+const pool = require('../db');
 const STATUSES = ['TODO', 'IN_PROGRESS', 'COMPLETED'];
 const PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'];
 
@@ -19,7 +20,7 @@ function makeFormatDate(lang, locale) {
 
 function makeFormatDateTime(locale) {
   return (value) => (value ? new Date(value).toLocaleString(locale, {
-    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }) : '');
 }
 
@@ -45,7 +46,15 @@ function safeJson(value) {
 }
 
 // Cần chạy sau middleware i18n (req.t, req.lang).
-function attachLocals(req, res, next) {
+async function attachLocals(req, res, next) {
+  const user = req.session.user;
+  if (user) {
+    const result = await pool.query('SELECT id FROM users WHERE id = $1 AND NOT disabled', [user.id]);
+    if (!result.rowCount) {
+      return req.session.destroy(() => res.redirect('/login'));
+    }
+  }
+  res.locals.isAdmin = Boolean(user && String(user.id) === process.env.ADMIN_USER_ID);
   const { t } = req;
   res.locals.currentUser = req.session.user || null;
   res.locals.flash = req.session.flash || null;
@@ -59,12 +68,14 @@ function attachLocals(req, res, next) {
   res.locals.taskKey = taskKey;
   res.locals.initials = initials;
   res.locals.clientI18n = safeJson({
+    invalid: t('work.invalid'),
     'theme.toLight': t('theme.toLight'),
     'theme.toDark': t('theme.toDark'),
     'board.empty': t('board.empty'),
     'msg.statusError': t('msg.statusError'),
+    'stats.percentDone': t('stats.percentDone'),
   });
-  delete req.session.flash;
+  if (req.path !== '/workspace/alerts' || !req.query.count) delete req.session.flash;
   next();
 }
 

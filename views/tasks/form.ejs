@@ -1,5 +1,5 @@
 <%- include('../partials/header') %>
-<% const isCreate = method === 'POST'; %>
+<% const isCreate = !task.id; %>
 <nav class="breadcrumbs" aria-label="<%= t('crumb.aria') %>">
   <a href="/tasks"><%= t('crumb.projects') %></a><span>/</span><a href="/tasks">TaskFlow</a><span>/</span>
   <% if (isCreate) { %>
@@ -15,7 +15,11 @@
     <p class="muted"><%= t('form.requiredNote') %></p>
   </header>
   <%- include('../partials/errors') %>
-  <form method="POST" action="<%= formAction %><%= isCreate ? '' : '?_method=' + method %>" class="form-stack">
+  <form method="POST" action="<%= isCreate ? '/tasks' : '/tasks/' + task.id + '?_method=PUT' %>" class="form-stack">
+    <% if (isCreate && task.parent_id) { %>
+      <input type="hidden" name="parentId" value="<%= task.parent_id %>">
+      <p><%= t('work.parent') %> · <%= taskKey(task.parent_id) %></p>
+    <% } %>
     <div class="field">
       <label for="title"><%= t('form.title') %> <span class="required">*</span></label>
       <input id="title" type="text" name="title" value="<%= task.title || '' %>" maxlength="200" placeholder="<%= t('form.titlePlaceholder') %>" required autofocus>
@@ -23,6 +27,15 @@
     <div class="field">
       <label for="description"><%= t('form.description') %></label>
       <textarea id="description" name="description" rows="7" placeholder="<%= t('form.descriptionPlaceholder') %>"><%= task.description || '' %></textarea>
+    </div>
+    <div class="field">
+      <label for="projectId"><%= t('projects.project') %></label>
+      <select id="projectId" name="projectId" data-select="field">
+        <option value=""><%= t('projects.none') %></option>
+        <% projects.forEach(project => { %>
+          <option value="<%= project.id %>" <%= Number(task.project_id) === project.id ? 'selected' : '' %>><%= project.name %></option>
+        <% }) %>
+      </select>
     </div>
     <div class="form-row">
       <div class="field">
@@ -43,9 +56,29 @@
       </div>
       <div class="field">
         <label for="dueDate"><%= t('form.dueDate') %></label>
-        <input id="dueDate" type="date" name="dueDate" value="<%= task.dueDate || task.due_date || '' %>">
+        <input id="dueDate" type="date" name="dueDate" value="<%= task.due_date || '' %>">
       </div>
     </div>
+    <div class="form-row">
+      <label><%= t('work.start') %><input type="time" name="startTime" value="<%= task.start_time %>"></label>
+      <label><%= t('work.duration') %><input type="number" name="minutes" min="1" max="1440" value="<%= task.minutes || 30 %>" required></label>
+      <label><%= t('work.repeat') %>
+        <select name="recurrence" data-select="field">
+          <% for (const rule of ['none','daily','weekly','monthly']) { %>
+            <option value="<%= rule %>" <%= task.recurrence === rule ? 'selected' : '' %>><%= t('work.' + rule) %></option>
+          <% } %>
+        </select>
+      </label>
+    </div>
+    <label><%= t('work.reminder') %>
+      <select name="remindBefore" data-select="field">
+        <option value=""><%= t('work.none') %></option>
+        <% for (const n of [0,5,15,30,60,1440]) { %>
+          <option value="<%= n %>" <%= task.remind_before === n ? 'selected' : '' %>><%= t('work.before', { n }) %></option>
+        <% } %>
+      </select>
+      <small><%= t('work.scheduleHelp') %></small>
+    </label>
     <footer class="dialog-footer">
       <a class="btn btn-link" href="<%= isCreate ? '/tasks' : '/tasks/' + task.id %>"><%= t('form.cancel') %></a>
       <button class="btn btn-primary" type="submit"><%= isCreate ? t('form.create') : t('form.save') %></button>

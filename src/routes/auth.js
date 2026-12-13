@@ -61,7 +61,7 @@ router.post('/login', requireGuest, async (req, res, next) => {
 
   try {
     const result = await pool.query(
-      'SELECT id, name, email, password_hash FROM users WHERE email = $1',
+      'SELECT id, name, email, password_hash FROM users WHERE email = $1 AND NOT disabled',
       [email],
     );
     const user = result.rows[0];
