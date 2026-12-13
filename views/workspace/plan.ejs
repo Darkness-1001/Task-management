@@ -1,0 +1,40 @@
+<%- include('../partials/header') %>
+<div class="page-header"><h1><%= title %></h1><a href="/tasks?view=calendar&month=<%= day.slice(0,7) %>"><%= t('calendar.title') %></a></div>
+<form class="toolbar">
+  <a class="btn btn-subtle" href="?day=<%= prev %>" aria-label="<%= t('work.prev') %>">←</a>
+  <input type="date" name="day" value="<%= day %>" aria-label="<%= t('work.day') %>" required>
+  <button class="btn btn-subtle"><%= t('filter.apply') %></button>
+  <a class="btn btn-subtle" href="?day=<%= next %>" aria-label="<%= t('work.next') %>">→</a>
+  <a href="/workspace/plan"><%= t('filter.due.today') %></a>
+</form>
+<div class="work-layout">
+  <section class="project-card">
+    <h2><%= formatDate(day) %> · <%= t('work.minutes',{n:planned.reduce((sum,item)=>sum+item.minutes,0)}) %></h2>
+    <% if (!planned.length) { %><p class="muted"><%= t('work.empty') %></p><% } %>
+    <% for (const item of planned) { %>
+      <div class="work-line">
+        <strong><%= item.start ? item.start+' – '+item.finish : t('work.unscheduled') %></strong>
+        <a href="/tasks/<%= item.id %>"><%= item.title %></a>
+        <small><%= STATUS_LABELS[item.status] %></small>
+        <% if (item.overlap) { %><span class="work-warn"><%= t('work.overlap') %></span><% } %>
+      </div>
+    <% } %>
+  </section>
+  <form class="project-card form-stack" method="post">
+    <h2><%= t('work.schedule') %></h2>
+    <label><%= t('table.title') %>
+      <select name="task" required>
+        <option value=""><%= t('work.choose') %></option>
+        <% for (const task of [...planned,...backlog]) { %>
+          <option value="<%= task.id %>"><%= task.title %> · <%= formatDate(task.day === undefined ? day : task.day) || t('filter.due.none') %></option>
+        <% } %>
+      </select>
+    </label>
+    <label><%= t('form.dueDate') %><input type="date" name="day" value="<%= day %>" required></label>
+    <label><%= t('work.start') %><input name="start" type="time" value="09:00" required></label>
+    <label><%= t('work.duration') %><input name="minutes" type="number" min="1" max="1440" value="30" required></label>
+    <button class="btn btn-primary"><%= t('common.save') %></button>
+    <a href="/tasks/new"><%= t('empty.create') %></a>
+  </form>
+</div>
+<%- include('../partials/footer') %>

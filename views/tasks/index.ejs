@@ -1,16 +1,22 @@
 <%- include('../partials/header') %>
 <%
-  const hasFilter = filters.search || filters.status || filters.priority;
-  const query = (extra) => {
+  const hasFilter = Object.values(filters).some(Boolean);
+  const query = (extra, path = '/tasks') => {
     const params = new URLSearchParams();
-    if (filters.search) params.set('search', filters.search);
-    if (filters.status) params.set('status', filters.status);
-    if (filters.priority) params.set('priority', filters.priority);
-    Object.entries(extra).forEach(([k, v]) => (v ? params.set(k, v) : params.delete(k)));
+    const state = { ...filters, view: view === 'board' ? '' : view, archived: archived ? '1' : '',
+      month: calendar?.month, ...extra };
+    Object.entries(state).forEach(([k, v]) => { if (v) params.set(k, v); });
     const s = params.toString();
-    return '/tasks' + (s ? '?' + s : '');
+    return path + (s ? '?' + s : '');
   };
-  const backUrl = query({ view: view === 'list' ? 'list' : '' });
+  const backUrl = query({});
+  const newUrl = projects.some(project => String(project.id) === filters.project)
+    ? '/tasks/new?project=' + filters.project : '/tasks/new';
+  const clearUrl = new URLSearchParams({
+    ...(archived ? { archived: '1' } : {}),
+    ...(view === 'board' || archived ? {} : { view }),
+    ...(calendar ? { month: calendar.month } : {}),
+  }).toString();
   const percentDone = stats.total ? Math.round(stats.completed / stats.total * 100) : 0;
 %>
 
@@ -19,31 +25,38 @@
 </nav>
 
 <div class="page-header">
-  <h1><%= t('tasks.title') %></h1>
-  <div class="view-switch" role="tablist" aria-label="<%= t('tasks.viewAria') %>">
-    <a role="tab" href="<%= query({ view: '' }) %>" class="<%= view === 'board' ? 'active' : '' %>" aria-selected="<%= view === 'board' %>"><%= t('tasks.viewBoard') %></a>
-    <a role="tab" href="<%= query({ view: 'list' }) %>" class="<%= view === 'list' ? 'active' : '' %>" aria-selected="<%= view === 'list' %>"><%= t('tasks.viewList') %></a>
-  </div>
+  <h1><%= title %></h1>
+  <% if (!archived) { %>
+    <nav class="view-switch" aria-label="<%= t('tasks.viewAria') %>">
+      <a href="<%= query({ view: '', month: '' }) %>" class="<%= view === 'board' ? 'active' : '' %>" <%- view === 'board' ? 'aria-current="page"' : '' %>><%= t('tasks.viewBoard') %></a>
+      <a href="<%= query({ view: 'list', month: '' }) %>" class="<%= view === 'list' ? 'active' : '' %>" <%- view === 'list' ? 'aria-current="page"' : '' %>><%= t('tasks.viewList') %></a>
+      <a href="<%= query({ view: 'calendar' }) %>" class="<%= view === 'calendar' ? 'active' : '' %>" <%- view === 'calendar' ? 'aria-current="page"' : '' %>><%= t('calendar.title') %></a>
+    </nav>
+  <% } %>
 </div>
 
+<% if (!archived) { %>
 <section class="summary" aria-label="<%= t('stats.aria') %>">
-  <div class="summary-item"><span><%= t('stats.total') %></span><strong><%= stats.total %></strong></div>
-  <div class="summary-item"><span class="dot dot-todo"></span><span><%= STATUS_LABELS.TODO %></span><strong><%= stats.todo %></strong></div>
-  <div class="summary-item"><span class="dot dot-progress"></span><span><%= STATUS_LABELS.IN_PROGRESS %></span><strong><%= stats.in_progress %></strong></div>
-  <div class="summary-item"><span class="dot dot-done"></span><span><%= STATUS_LABELS.COMPLETED %></span><strong><%= stats.completed %></strong></div>
-  <div class="summary-item <%= stats.overdue ? 'summary-danger' : '' %>"><span class="dot dot-overdue"></span><span><%= t('stats.overdue') %></span><strong><%= stats.overdue %></strong></div>
+  <div class="summary-item"><span><%= t('stats.total') %></span><strong data-stat="total"><%= stats.total %></strong></div>
+  <div class="summary-item"><span class="dot dot-todo"></span><span><%= STATUS_LABELS.TODO %></span><strong data-stat="TODO"><%= stats.todo %></strong></div>
+  <div class="summary-item"><span class="dot dot-progress"></span><span><%= STATUS_LABELS.IN_PROGRESS %></span><strong data-stat="IN_PROGRESS"><%= stats.in_progress %></strong></div>
+  <div class="summary-item"><span class="dot dot-done"></span><span><%= STATUS_LABELS.COMPLETED %></span><strong data-stat="COMPLETED"><%= stats.completed %></strong></div>
+  <div class="summary-item <%= stats.overdue ? 'summary-danger' : '' %>"><span class="dot dot-overdue"></span><span><%= t('stats.overdue') %></span><strong data-stat="overdue"><%= stats.overdue %></strong></div>
   <% if (stats.total) { %>
     <div class="progress" title="<%= t('stats.percentDone', { n: percentDone }) %>">
       <div class="progress-bar" style="width: <%= percentDone %>%"></div>
     </div>
   <% } %>
 </section>
+<% } %>
 
 <form class="toolbar" method="GET" action="/tasks">
-  <% if (view === 'list') { %><input type="hidden" name="view" value="list"><% } %>
+  <% if (view !== 'board' && !archived) { %><input type="hidden" name="view" value="<%= view %>"><% } %>
+  <% if (archived) { %><input type="hidden" name="archived" value="1"><% } %>
+  <% if (calendar) { %><input type="hidden" name="month" value="<%= calendar.month %>"><% } %>
   <div class="input-icon">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
-    <input type="search" name="search" value="<%= filters.search %>" placeholder="<%= t('filter.search') %>" aria-label="<%= t('filter.search') %>">
+    <input type="search" name="search" value="<%= filters.search %>" maxlength="200" placeholder="<%= t('filter.search') %>" aria-label="<%= t('filter.search') %>">
   </div>
   <select name="status" aria-label="<%= t('filter.status') %>" data-select="filter" data-label="<%= t('filter.status') %>" data-autosubmit>
     <option value=""><%= t('filter.allStatuses') %></option>
@@ -57,38 +70,65 @@
       <option value="<%= key %>" <%= filters.priority === key ? 'selected' : '' %>><%= label %></option>
     <% }) %>
   </select>
+  <select name="project" aria-label="<%= t('projects.project') %>" data-select="filter" data-label="<%= t('projects.project') %>" data-autosubmit>
+    <option value=""><%= t('projects.all') %></option>
+    <option value="none" <%= filters.project === 'none' ? 'selected' : '' %>><%= t('projects.none') %></option>
+    <% projects.forEach(project => { %>
+      <option value="<%= project.id %>" <%= filters.project === String(project.id) ? 'selected' : '' %>><%= project.name %></option>
+    <% }) %>
+  </select>
+  <select name="due" aria-label="<%= t('filter.due') %>" data-select="filter" data-label="<%= t('filter.due') %>" data-autosubmit>
+    <option value=""><%= t('filter.anyDue') %></option>
+    <% dueFilters.forEach(key => { %>
+      <option value="<%= key %>" <%= filters.due === key ? 'selected' : '' %>><%= t('filter.due.' + key) %></option>
+    <% }) %>
+  </select>
+  <select name="sort" aria-label="<%= t('filter.sort') %>" data-select="filter" data-label="<%= t('filter.sort') %>" data-autosubmit>
+    <option value=""><%= t('filter.sort.due') %></option>
+    <% ['newest', 'updated', 'priority'].forEach(key => { %>
+      <option value="<%= key %>" <%= filters.sort === key ? 'selected' : '' %>><%= t('filter.sort.' + key) %></option>
+    <% }) %>
+  </select>
   <button class="btn btn-subtle" type="submit"><%= t('filter.apply') %></button>
   <% if (hasFilter) { %>
-    <a class="btn btn-link" href="<%= view === 'list' ? '/tasks?view=list' : '/tasks' %>"><%= t('filter.clear') %></a>
+    <a class="btn btn-link" href="/tasks<%= clearUrl ? '?' + clearUrl : '' %>"><%= t('filter.clear') %></a>
   <% } %>
+  <a class="btn btn-subtle" href="<%= query({}, '/tasks/export.csv') %>"><%= t('table.export') %></a>
 </form>
 
-<% if (!stats.total) { %>
+<% if (calendar) { %>
+  <%- include('calendar', { calendar, tasks, query }) %>
+<% } else if (!stats.total && !hasFilter) { %>
   <div class="empty-state">
     <div class="empty-art" aria-hidden="true">
       <svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="15.5" y="4" width="5" height="7" rx="1.5"/></svg>
     </div>
-    <h2><%= t('empty.boardTitle') %></h2>
-    <p><%= t('empty.boardText') %></p>
-    <a href="/tasks/new" class="btn btn-primary"><%= t('empty.create') %></a>
+    <h2><%= t(archived ? 'archive.empty' : 'empty.boardTitle') %></h2>
+    <% if (!archived) { %>
+      <p><%= t('empty.boardText') %></p>
+      <a href="<%= newUrl %>" class="btn btn-primary"><%= t('empty.create') %></a>
+    <% } %>
+  </div>
+<% } else if (!tasks.length) { %>
+  <div class="empty-state empty-compact">
+    <h2><%= t('empty.noMatchTitle') %></h2>
+    <p><%= t('empty.noMatchText') %></p>
+    <% if (!archived && newUrl !== '/tasks/new') { %>
+      <a href="<%= newUrl %>" class="btn btn-primary"><%= t('empty.create') %></a>
+    <% } %>
   </div>
 <% } else if (view === 'list') { %>
-  <% if (!tasks.length) { %>
-    <div class="empty-state empty-compact">
-      <h2><%= t('empty.noMatchTitle') %></h2>
-      <p><%= t('empty.noMatchText') %></p>
-    </div>
-  <% } else { %>
     <div class="table-wrap">
       <table class="issue-table">
         <thead>
           <tr>
             <th scope="col"><%= t('table.key') %></th>
             <th scope="col"><%= t('table.title') %></th>
+            <th scope="col"><%= t('projects.project') %></th>
             <th scope="col"><%= t('table.status') %></th>
             <th scope="col"><%= t('table.priority') %></th>
             <th scope="col"><%= t('table.due') %></th>
-            <th scope="col"><%= t('table.updated') %></th>
+            <th scope="col"><%= t(archived ? 'archive.date' : 'table.updated') %></th>
             <th scope="col"><span class="sr-only"><%= t('table.assignee') %></span></th>
           </tr>
         </thead>
@@ -96,7 +136,13 @@
           <% tasks.forEach(task => { %>
             <tr class="<%= task.status === 'COMPLETED' ? 'is-done' : '' %>">
               <td class="cell-key"><span class="issue-type" aria-hidden="true">✓</span><a href="/tasks/<%= task.id %>"><%= taskKey(task.id) %></a></td>
-              <td class="cell-title"><a href="/tasks/<%= task.id %>"><%= task.title %></a></td>
+              <td class="cell-title">
+                <a href="/tasks/<%= task.id %>"><%= task.title %></a>
+                <% if (task.total_steps) { %>
+                  <small class="task-meta-text"><%= t('steps.progress', { completed: task.completed_steps, total: task.total_steps }) %></small>
+                <% } %>
+              </td>
+              <td><%= task.project_name || '—' %></td>
               <td>
                 <form method="POST" action="/tasks/<%= task.id %>/status?_method=PATCH" class="status-form">
                   <input type="hidden" name="redirectTo" value="<%= backUrl %>">
@@ -111,20 +157,19 @@
               <td><%- include('../partials/priority', { priority: task.priority, showLabel: true }) %></td>
               <td>
                 <% if (task.due_date) { %>
-                  <span class="due <%= task.is_overdue ? 'is-overdue' : '' %>"><%= formatDate(task.due_date) %></span>
+                  <span class="due <%= task.is_overdue ? 'is-overdue' : '' %>"><%= formatDate(task.due_date) %> <%= task.start_time %> <%= task.recurrence !== 'none' ? '↻' : '' %></span>
                 <% } else { %><span class="muted">—</span><% } %>
               </td>
-              <td class="muted"><%= formatDate(task.updated_at) %></td>
+              <td class="muted"><%= formatDate(archived ? task.archived_at : task.updated_at) %></td>
               <td><span class="avatar avatar-sm" title="<%= currentUser.name %>"><%= initials(currentUser.name) %></span></td>
             </tr>
           <% }) %>
         </tbody>
       </table>
     </div>
-  <% } %>
 <% } else { %>
   <p class="board-hint"><%= t('board.hint') %></p>
-  <div class="board" data-board>
+  <div class="board" data-board data-status-filter="<%= filters.status %>" data-due-filter="<%= filters.due %>">
     <% columns.forEach(column => { %>
       <section class="column" data-status="<%= column.key %>" aria-label="<%= STATUS_LABELS[column.key] %>">
         <header class="column-header">
@@ -134,12 +179,16 @@
         </header>
         <div class="column-body" data-dropzone>
           <% column.tasks.forEach(task => { %>
-            <article class="card" draggable="true" data-id="<%= task.id %>">
+            <article class="card" draggable="true" data-id="<%= task.id %>" data-repeat="<%= task.recurrence %>" data-past-due="<%= task.is_past_due %>">
               <a class="card-title" draggable="false" href="/tasks/<%= task.id %>"><%= task.title %></a>
+              <% if (task.project_name) { %><small class="task-meta-text"><%= task.project_name %></small><% } %>
+              <% if (task.total_steps) { %>
+                <small class="task-meta-text"><%= t('steps.progress', { completed: task.completed_steps, total: task.total_steps }) %></small>
+              <% } %>
               <% if (task.due_date) { %>
-                <span class="due <%= task.is_past_due ? 'is-overdue' : '' %>">
+                <span class="due <%= task.is_overdue ? 'is-overdue' : '' %>">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>
-                  <%= formatDate(task.due_date) %>
+                  <%= formatDate(task.due_date) %> <%= task.start_time %> <%= task.recurrence !== 'none' ? '↻' : '' %>
                 </span>
               <% } %>
               <footer class="card-footer">
@@ -166,7 +215,7 @@
           <% if (!column.tasks.length) { %><p class="column-empty" data-empty><%= t('board.empty') %></p><% } %>
         </div>
         <% if (column.key === 'TODO') { %>
-          <a class="column-add" href="/tasks/new">
+          <a class="column-add" href="<%= newUrl %>">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> <%= t('empty.create') %>
           </a>
         <% } %>

@@ -313,3 +313,9 @@ Có thể deploy thủ công: Web Service → **Manual Deploy** → **Deploy lat
 - [Render Blueprint YAML Reference](https://render.com/docs/blueprint-spec)
 - [Environment variables và secrets](https://render.com/docs/configure-environment-variables)
 - [Giới hạn gói Free](https://render.com/docs/free)
+
+## Không gian cá nhân trên Render
+
+Ứng dụng tự cập nhật cấu trúc PostgreSQL khi khởi động. Cần PostgreSQL 15 trở lên.
+Trong **Environment**, có thể đặt `ADMIN_USER_ID` bằng ID tài khoản quản trị đã tạo trong chính database Render.
+Chỉ đặt `OLLAMA_MODEL` khi có dịch vụ Ollama với mô hình tương ứng trên cùng máy chủ tại `127.0.0.1:11434`. Blueprint mặc định chỉ triển khai TaskFlow và PostgreSQL.

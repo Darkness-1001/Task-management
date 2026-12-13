@@ -1,0 +1,15 @@
+<%- include('../partials/header') %>
+<div class="page-header"><h1><%= title %></h1></div>
+<div class="work-list">
+  <p><%= t('work.dataHelp') %></p>
+  <div class="toolbar">
+    <a class="btn btn-subtle" href="/tasks/export.csv"><%= t('table.export') %></a>
+    <a class="btn btn-subtle" href="/workspace/data/tasks.json"><%= t('work.export') %></a>
+  </div>
+  <form class="form-stack project-card" method="post" action="/workspace/data/import" data-import>
+    <label><%= t('work.file') %><input type="file" accept=".json,application/json" data-file></label>
+    <label><%= t('work.records') %><textarea rows="8" name="records"></textarea></label>
+    <button class="btn btn-primary"><%= t('work.import') %></button>
+  </form>
+</div>
+<%- include('../partials/footer') %>

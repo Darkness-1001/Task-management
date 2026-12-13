@@ -1,0 +1,42 @@
+<%- include('../partials/header') %>
+<div class="page-header"><h1><%= title %></h1></div>
+<form class="toolbar">
+  <input type="search" name="q" value="<%= search %>" aria-label="<%= t('nav.search') %>" placeholder="<%= t('nav.search') %>">
+  <button class="btn btn-subtle"><%= t('nav.search') %></button>
+  <% if (search) { %><a href="/workspace/<%= name %>"><%= t('filter.clear') %></a><% } %>
+</form>
+<div class="work-layout">
+  <section class="work-list">
+    <% if (!entries.length) { %><p class="muted"><%= t('work.empty') %></p><% } %>
+    <% for (const entry of entries) { %>
+      <article class="project-card">
+        <h2><%= entry.title %></h2>
+        <% if (entry.body) { %><p class="issue-description"><%= entry.body %></p><% } %>
+        <% if (name === 'goals') { %>
+          <div><%= entry.progress %>% · <%= formatDate(entry.deadline) || t('filter.due.none') %></div>
+          <progress aria-label="<%= entry.title %>" max="100" value="<%= entry.progress %>"></progress>
+        <% } else if (name === 'habits') { %>
+          <strong><%= entry.days.length %>/7 · <%= t('work.week') %></strong>
+          <div class="habit-week">
+            <% for (const {day} of week) { const done=entry.days.includes(day); %>
+              <form action="/workspace/habits/check" method="post">
+                <input type="hidden" name="id" value="<%= entry.id %>">
+                <input type="hidden" name="day" value="<%= day %>">
+                <button class="btn <%= done ? 'btn-primary' : 'btn-subtle' %>" aria-label="<%= formatDate(day) %>" aria-pressed="<%= done %>" name="done" value="<%= done ? 0 : 1 %>"><%= day.slice(-2) %><%= done ? '✓' : '' %></button>
+              </form>
+            <% } %>
+          </div>
+        <% } %>
+        <details>
+          <summary><%= t('show.edit') %></summary>
+          <%- include('journal-form',{entry,name}) %>
+          <form method="post" action="/workspace/<%= name %>/remove" data-confirm="<%= t('work.remove',{title:entry.title}) %>">
+            <button name="id" value="<%= entry.id %>" class="btn btn-danger"><%= t('show.delete') %></button>
+          </form>
+        </details>
+      </article>
+    <% } %>
+  </section>
+  <section class="project-card"><h2><%= t('nav.create') %></h2><%- include('journal-form',{entry:{},name}) %></section>
+</div>
+<%- include('../partials/footer') %>

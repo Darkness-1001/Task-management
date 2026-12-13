@@ -1,0 +1,15 @@
+<%- include('../partials/header') %>
+<div class="page-header"><h1><%= title %></h1></div>
+<section class="work-list">
+  <% if (!items.length) { %><p><%= t('work.empty') %></p><% } %>
+  <% for (const item of items) { %>
+    <article class="project-card">
+      <h2><a href="/tasks/<%= item.id %>"><%= item.title %></a></h2>
+      <div><%= formatDate(item.day) %> · <%= item.start %> · <strong class="<%= item.ready ? 'work-warn' : '' %>"><%= t(item.ready?'work.ready':'work.upcoming') %></strong></div>
+      <form method="post" action="/workspace/alerts/dismiss">
+        <button class="btn btn-subtle" name="id" value="<%= item.id %>"><%= t('work.dismiss') %></button>
+      </form>
+    </article>
+  <% } %>
+</section>
+<%- include('../partials/footer') %>

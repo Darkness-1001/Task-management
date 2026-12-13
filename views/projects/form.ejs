@@ -1,0 +1,28 @@
+<%- include('../partials/header') %>
+<nav class="breadcrumbs" aria-label="<%= t('crumb.aria') %>">
+  <a href="/projects"><%= t('projects.title') %></a><span>/</span><span><%= title %></span>
+</nav>
+<div class="dialog">
+  <header class="dialog-header"><h1><%= title %></h1></header>
+  <%- include('../partials/errors') %>
+  <form method="POST" action="<%= project.id ? '/projects/' + project.id + '?_method=PUT' : '/projects' %>" class="form-stack">
+    <div class="field">
+      <label for="project-name"><%= t('projects.name') %></label>
+      <input id="project-name" name="name" value="<%= project.name || '' %>" maxlength="100" required autofocus>
+    </div>
+    <div class="field">
+      <label for="project-description"><%= t('projects.description') %></label>
+      <textarea id="project-description" name="description" maxlength="1000" rows="4"><%= project.description || '' %></textarea>
+    </div>
+    <footer class="dialog-footer">
+      <a class="btn btn-link" href="/projects"><%= t('form.cancel') %></a>
+      <button class="btn btn-primary" type="submit"><%= t('common.save') %></button>
+    </footer>
+  </form>
+</div>
+<% if (project.id) { %>
+  <form class="project-delete" method="POST" action="/projects/<%= project.id %>?_method=DELETE" data-confirm="<%= t('projects.confirmDelete', { name: project.name }) %>">
+    <button class="btn btn-danger" type="submit"><%= t('projects.delete') %></button>
+  </form>
+<% } %>
+<%- include('../partials/footer') %>

@@ -105,10 +105,10 @@
           <span><%= t('sidebar.project') %></span>
         </div>
       </div>
-      <% const onTasks = currentPath === '/tasks'; %>
+      <% const onTasks = currentPath === '/tasks' && currentQuery.archived !== '1'; %>
       <nav class="side-nav" aria-label="<%= t('sidebar.navAria') %>">
         <p class="side-nav-title"><%= t('sidebar.planning') %></p>
-        <a href="/tasks" class="<%= onTasks && currentQuery.view !== 'list' ? 'active' : '' %>">
+        <a href="/tasks" class="<%= onTasks && !['list', 'calendar'].includes(currentQuery.view) ? 'active' : '' %>">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="15.5" y="4" width="5" height="7" rx="1.5"/></svg>
           <%= t('sidebar.board') %>
         </a>
@@ -116,12 +116,31 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
           <%= t('sidebar.list') %>
         </a>
+        <a href="/tasks?view=calendar" class="<%= onTasks && currentQuery.view === 'calendar' ? 'active' : '' %>">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>
+          <%= t('calendar.title') %>
+        </a>
+        <a href="/projects" class="<%= currentPath.startsWith('/projects') ? 'active' : '' %>">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V6a2 2 0 012-2h4l3 3h7a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          <%= t('projects.title') %>
+        </a>
+        <a href="/tasks?archived=1" class="<%= currentPath === '/tasks' && currentQuery.archived === '1' ? 'active' : '' %>">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9m-9 4h4"/></svg>
+          <%= t('archive.title') %>
+        </a>
         <a href="/tasks/new" class="<%= currentPath === '/tasks/new' ? 'active' : '' %>">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8.5v7M8.5 12h7"/></svg>
           <%= t('sidebar.create') %>
         </a>
+        <p class="side-nav-title work-group"><%= t('work.personal') %></p>
+        <% for (const section of ['plan','goals','habits','focus','alerts','stats','notes','assistant','data', ...(isAdmin ? ['admin'] : [])]) { %>
+          <a href="/workspace/<%= section %>" class="<%= currentPath === '/workspace/' + section ? 'active' : '' %>">
+            <span class="work-icon" aria-hidden="true"><%= ({plan:'◷',goals:'◎',habits:'✓',focus:'◴',alerts:'♢',stats:'▥',notes:'✎',assistant:'✦',data:'⇅',admin:'⚙'})[section] %></span>
+            <%= t('work.' + section) %>
+            <% if (section === 'alerts') { %><strong data-alert-count hidden></strong><% } %>
+          </a>
+        <% } %>
       </nav>
-      <p class="sidebar-foot">Node.js · PostgreSQL · Render</p>
     </aside>
     <div class="sidebar-backdrop" data-sidebar-backdrop hidden></div>
 

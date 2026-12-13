@@ -1,0 +1,31 @@
+<section class="issue-section" id="steps">
+  <h2><%= t('steps.title') %></h2>
+  <% if (steps.length) { %>
+    <p class="muted"><%= t('steps.progress', { completed: steps.filter(step => step.completed).length, total: steps.length }) %></p>
+    <ul class="checklist">
+      <% steps.forEach(step => { %>
+        <li class="checklist-row <%= step.completed ? 'is-completed' : '' %>">
+          <form method="POST" action="/tasks/<%= task.id %>/steps/<%= step.id %>?_method=PATCH">
+            <button class="btn btn-subtle btn-small" type="submit" name="completed" value="<%= !step.completed %>"
+              aria-label="<%= t(step.completed ? 'steps.reopen' : 'steps.complete', { name: step.title }) %>"
+              aria-pressed="<%= step.completed %>">
+              <span aria-hidden="true"><%= step.completed ? '✓' : '○' %></span>
+            </button>
+          </form>
+          <form class="checklist-edit" method="POST" action="/tasks/<%= task.id %>/steps/<%= step.id %>?_method=PATCH">
+            <input name="title" value="<%= step.title %>" aria-label="<%= t('steps.name') %>" maxlength="200" required>
+            <button class="btn btn-subtle btn-small" type="submit"><%= t('common.save') %></button>
+          </form>
+          <form method="POST" action="/tasks/<%= task.id %>/steps/<%= step.id %>?_method=DELETE"
+            data-confirm="<%= t('steps.confirmRemove', { name: step.title }) %>">
+            <button class="btn btn-subtle btn-small" type="submit" aria-label="<%= t('steps.confirmRemove', { name: step.title }) %>"><%= t('show.delete') %></button>
+          </form>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+  <form class="checklist-edit" method="POST" action="/tasks/<%= task.id %>/steps">
+    <input name="title" aria-label="<%= t('steps.name') %>" placeholder="<%= t('steps.name') %>" maxlength="200" required>
+    <button class="btn btn-primary" type="submit"><%= t('steps.add') %></button>
+  </form>
+</section>

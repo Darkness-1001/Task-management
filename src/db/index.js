@@ -12,6 +12,7 @@ const useSsl = sslSetting
   : process.env.NODE_ENV === 'production';
 
 const pool = new Pool({
+  options: '-c timezone=Asia/Ho_Chi_Minh',
   connectionString: process.env.DATABASE_URL,
   ssl: useSsl ? { rejectUnauthorized: false } : false,
 });

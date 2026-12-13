@@ -11,7 +11,13 @@
       <a href="/tasks/<%= task.id %>/edit" class="btn btn-subtle">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg> <%= t('show.edit') %>
       </a>
-      <a href="/tasks" class="btn btn-subtle">
+      <form method="POST" action="/tasks/<%= task.id %>/duplicate">
+        <button class="btn btn-subtle" type="submit"><%= t('show.duplicate') %></button>
+      </form>
+      <form method="POST" action="/tasks/<%= task.id %>/<%= task.archived_at ? 'restore' : 'archive' %>">
+        <button class="btn btn-subtle" type="submit"><%= t(task.archived_at ? 'archive.restore' : 'archive.action') %></button>
+      </form>
+      <a href="/tasks<%= task.archived_at ? '?archived=1' : '' %>" class="btn btn-subtle">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg> <%= t('show.back') %>
       </a>
     </div>
@@ -24,6 +30,18 @@
         <p class="muted"><%= t('show.noDescription') %></p>
       <% } %>
     </section>
+
+    <section class="issue-section">
+      <% if (task.parent_id) { %>
+        <a href="/tasks/<%= task.parent_id %>"><%= t('work.parent') %> · <%= taskKey(task.parent_id) %></a>
+      <% } %>
+      <h2><%= t('work.children') %> · <%= children.filter(child => child.status === 'COMPLETED').length %>/<%= children.length %></h2>
+      <% for (const child of children) { %>
+        <div class="work-line"><a href="/tasks/<%= child.id %>"><%= child.title %></a><small><%= STATUS_LABELS[child.status] %></small></div>
+      <% } %>
+      <a class="btn btn-subtle" href="/tasks/new?parent=<%= task.id %>"><%= t('work.addChild') %></a>
+    </section>
+    <%- include('steps', { task, steps }) %>
 
     <section class="issue-section danger-zone">
       <div>
@@ -47,6 +65,7 @@
       <noscript><button class="btn btn-subtle btn-small" type="submit"><%= t('common.save') %></button></noscript>
     </form>
 
+    <a class="btn btn-primary" href="/workspace/focus?task=<%= task.id %>"><%= t("work.focus") %></a>
     <section class="details">
       <h2><%= t('show.details') %></h2>
       <dl>
@@ -54,12 +73,28 @@
         <dd><span class="avatar avatar-sm"><%= initials(currentUser.name) %></span> <%= currentUser.name %></dd>
         <dt><%= t('show.priority') %></dt>
         <dd><%- include('../partials/priority', { priority: task.priority, showLabel: true }) %></dd>
+        <dt><%= t('projects.project') %></dt>
+        <dd>
+          <% if (task.project_id) { %>
+            <a href="/tasks?project=<%= task.project_id %><%= task.archived_at ? '&archived=1' : '' %>"><%= task.project_name %></a>
+          <% } else { %><span class="muted"><%= t('projects.none') %></span><% } %>
+        </dd>
         <dt><%= t('show.dueDate') %></dt>
         <dd>
           <% if (task.due_date) { %>
-            <span class="due <%= task.due_date < new Date().toISOString().slice(0, 10) && task.status !== 'COMPLETED' ? 'is-overdue' : '' %>"><%= formatDate(task.due_date) %></span>
+            <span class="due <%= task.is_overdue ? 'is-overdue' : '' %>"><%= formatDate(task.due_date) %></span>
           <% } else { %><span class="muted"><%= t('show.none') %></span><% } %>
         </dd>
+        <% if (task.archived_at) { %>
+          <dt><%= t('archive.date') %></dt>
+          <dd><%= formatDateTime(task.archived_at) %></dd>
+        <% } %>
+        <dt><%= t('work.repeat') %></dt><dd><%= t('work.' + task.recurrence) %></dd>
+        <dt><%= t('work.duration') %></dt><dd><%= task.minutes %></dd>
+        <% if (task.start_time) { %><dt><%= t('work.start') %></dt><dd><%= task.start_time %></dd><% } %>
+        <% if (task.remind_before !== null) { %>
+          <dt><%= t('work.reminder') %></dt><dd><%= t('work.before',{n:task.remind_before}) %></dd>
+        <% } %>
       </dl>
     </section>
     <p class="timestamps">
