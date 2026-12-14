@@ -745,13 +745,39 @@ select.lozenge-select.lozenge-lg { height: 32px; font-size: 13px; }
 .focus-mode .focus-panel { width: 100%; }
 
 .task-inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.today-layout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
-.today-layout .project-card { min-width: 0; }
-.today-task { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--border); }
-.today-title { flex: 1 1 110px; overflow-wrap: anywhere; font-weight: 600; }
+.today-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.today-task { display: grid; gap: 8px; padding-block: 12px; border-top: 1px solid var(--border); }
+.today-task-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.today-task-heading .priority { margin-block-start: 2px; }
+.today-title { font-weight: 600; }
+.today-task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .today-task-actions { align-items: start; }
-.today-task details form { margin-top: 8px; }
-.today-date-label { display: block; font-size: 12px; }
+.today-reschedule { min-width: 0; }
+.today-reschedule[open] { flex: 0 1 100%; }
+.today-reschedule summary { width: fit-content; padding: 6px 8px; border-radius: var(--radius); }
+.today-reschedule summary:hover, .today-reschedule[open] summary { background: var(--surface-hover); }
+.today-reschedule-form {
+  align-items: end;
+  margin-block-start: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+}
+.today-reschedule-form label {
+  display: grid;
+  gap: 4px;
+  flex: 0 1 10rem;
+  min-width: min(100%, 9rem);
+  color: var(--text-subtle);
+  font-size: 12px;
+}
+.today-reschedule-form .btn { height: 36px; }
 .form-stack label.project-type { display: flex; align-items: center; gap: 8px; }
 .form-stack label.project-type input { width: auto; }
 .team-section { margin-block: 20px; }
@@ -762,9 +788,3 @@ select.lozenge-select.lozenge-lg { height: 32px; font-size: 13px; }
 .team-assignment { display: grid; gap: 4px; color: var(--text-subtle); font-size: 12px; }
 .team-assignment select { flex: 1 1 130px; min-width: 0; }
 #members, .card[id] { scroll-margin-top: calc(var(--topnav-h) + 16px); }
-@media (max-width: 1200px) {
-  .today-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 720px) {
-  .today-layout { grid-template-columns: minmax(0, 1fr); }
-}
