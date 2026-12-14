@@ -15,15 +15,31 @@ function validId(value) {
     && Number(value) >= 1 && Number(value) <= 2147483647;
 }
 
+function isValidDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+async function getTeamProject(projectId, userId) {
+  const { rows: [project] } = await pool.query(
+    `SELECT p.id, p.user_id, p.name, p.description
+     FROM projects p JOIN project_members m ON m.project_id = p.id
+     WHERE p.id = $1 AND p.is_team AND m.user_id = $2`,
+    [projectId, userId],
+  );
+  return project;
+}
+
 async function getProjects(userId) {
   const { rows } = await pool.query(
-    'SELECT id, name FROM projects WHERE user_id = $1 ORDER BY LOWER(name), id',
+    'SELECT id, name, is_team FROM projects WHERE user_id = $1 ORDER BY LOWER(name), id',
     [userId],
   );
   return rows;
 }
 
-async function readTaskList(query, userId) {
+async function readTaskList(query, userId, teamViewerId) {
   const archived = query.archived === '1';
   const view = archived || query.view === 'list' ? 'list' : query.view === 'calendar' ? 'calendar' : 'board';
   const calendar = view === 'calendar' ? await getCalendarMonth(query.month) : null;
@@ -39,6 +55,10 @@ async function readTaskList(query, userId) {
   const conditions = ['t.user_id = $1', archived ? 't.archived_at IS NOT NULL' : 't.archived_at IS NULL'];
   if (filters.project === 'none') conditions.push('t.project_id IS NULL');
   else if (filters.project) conditions.push(`t.project_id = $${values.push(filters.project)}`);
+  if (teamViewerId !== undefined) {
+    conditions.push(`EXISTS (SELECT 1 FROM project_members m
+      WHERE m.project_id = t.project_id AND m.user_id = $${values.push(teamViewerId)})`);
+  }
 
   const statsConditions = conditions.slice();
   const statsValues = values.slice();
@@ -62,6 +82,7 @@ async function readTaskList(query, userId) {
 
   const tasks = pool.query(
     `SELECT t.id, t.title, t.description, t.status, t.priority, p.name AS project_name,
+            p.is_team, t.assignee_id, assignee.name AS assignee_name,
             TO_CHAR(t.due_date, 'YYYY-MM-DD') AS due_date,
             (t.due_date < CURRENT_DATE AND t.status <> 'COMPLETED') AS is_overdue,
             COALESCE(t.due_date < CURRENT_DATE, FALSE) AS is_past_due,
@@ -69,6 +90,7 @@ async function readTaskList(query, userId) {
             steps.total_steps, steps.completed_steps
      FROM tasks t
      LEFT JOIN projects p ON p.id = t.project_id AND p.user_id = t.user_id
+     LEFT JOIN users assignee ON assignee.id = t.assignee_id
      LEFT JOIN LATERAL (
        SELECT COUNT(*)::int AS total_steps, COUNT(*) FILTER (WHERE completed)::int AS completed_steps
        FROM task_steps WHERE task_id = t.id
@@ -113,4 +135,4 @@ function csvCell(value) {
   return '"' + cell.replaceAll('"', '""') + '"';
 }
 
-module.exports = { STATUSES, PRIORITIES, DUE_FILTERS, validId, getProjects, readTaskList, csvCell };
+module.exports = { STATUSES, PRIORITIES, DUE_FILTERS, validId, isValidDate, getProjects, getTeamProject, readTaskList, csvCell };

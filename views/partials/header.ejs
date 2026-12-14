@@ -108,6 +108,10 @@
       <% const onTasks = currentPath === '/tasks' && currentQuery.archived !== '1'; %>
       <nav class="side-nav" aria-label="<%= t('sidebar.navAria') %>">
         <p class="side-nav-title"><%= t('sidebar.planning') %></p>
+        <a href="/workspace/today" class="<%= currentPath === '/workspace/today' ? 'active' : '' %>">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4m-5 7 2 2 4-4"/></svg>
+          <%= t('work.today') %>
+        </a>
         <a href="/tasks" class="<%= onTasks && !['list', 'calendar'].includes(currentQuery.view) ? 'active' : '' %>">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="11" rx="1.5"/><rect x="15.5" y="4" width="5" height="7" rx="1.5"/></svg>
           <%= t('sidebar.board') %>

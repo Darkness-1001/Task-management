@@ -1,0 +1,53 @@
+<%- include('../partials/header') %>
+<div class="page-header">
+  <div><h1><%= title %></h1><p class="muted"><time datetime="<%= day %>"><%= formatDate(day) %></time></p></div>
+  <a class="btn btn-subtle" href="/workspace/plan?day=<%= day %>"><%= t('work.plan') %></a>
+</div>
+<div class="today-layout">
+  <% for (const section of [
+    { key: 'overdue', tasks: overdue },
+    { key: 'due', tasks: due },
+    { key: 'schedule', tasks: schedule },
+  ]) { %>
+    <section class="project-card" aria-labelledby="today-<%= section.key %>">
+      <h2 id="today-<%= section.key %>"><%= t('today.' + section.key) %></h2>
+      <% if (!section.tasks.length) { %><p class="muted"><%= t('today.empty.' + section.key) %></p><% } %>
+      <% for (const task of section.tasks) { %>
+        <article class="today-task">
+          <div class="task-inline-actions">
+            <% if (section.key === 'schedule') { %>
+              <strong><%= task.start %>–<%= task.finish %></strong>
+            <% } else if (section.key === 'overdue') { %>
+              <time class="due is-overdue" datetime="<%= task.day %>"><%= formatDate(task.day) %></time>
+            <% } %>
+            <a class="today-title" href="/tasks/<%= task.id %>"><%= task.title %></a>
+            <%- include('../partials/priority', { priority: task.priority, showLabel: false }) %>
+          </div>
+          <% if (task.project_name) { %><small class="muted"><%= task.project_name %></small><% } %>
+          <% if (task.status === 'COMPLETED') { %>
+            <small><%= STATUS_LABELS.COMPLETED %></small>
+          <% } else { %>
+            <div class="task-inline-actions today-task-actions">
+              <form method="POST" action="/tasks/<%= task.id %>/status?_method=PATCH">
+                <input type="hidden" name="redirectTo" value="/workspace/today">
+                <button type="submit" name="status" value="COMPLETED" class="btn btn-subtle btn-small"><%= t('today.complete') %></button>
+              </form>
+              <details>
+                <summary><%= t('today.reschedule') %></summary>
+                <form method="POST" action="/workspace/today/reschedule" class="task-inline-actions">
+                  <input type="hidden" name="task" value="<%= task.id %>">
+                  <label>
+                    <span class="today-date-label"><%= t('form.dueDate') %></span>
+                    <input type="date" name="day" min="<%= day %>" value="<%= tomorrow %>" required>
+                  </label>
+                  <button type="submit" class="btn btn-primary btn-small"><%= t('common.save') %></button>
+                </form>
+              </details>
+            </div>
+          <% } %>
+        </article>
+      <% } %>
+    </section>
+  <% } %>
+</div>
+<%- include('../partials/footer') %>

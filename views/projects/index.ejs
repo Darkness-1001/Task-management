@@ -3,18 +3,37 @@
   <h1><%= title %></h1>
   <a href="/projects/new" class="btn btn-primary"><%= t('projects.new') %></a>
 </div>
+<% if (invitations.length) { %>
+  <section class="project-card team-section">
+    <h2><%= t('team.invitations') %></h2>
+    <% for (const invite of invitations) { %>
+      <div class="work-line">
+        <strong><%= invite.name %></strong>
+        <span class="muted"><%= t('team.invitedBy', { name: invite.owner_name }) %></span>
+        <form method="POST" action="/projects/<%= invite.id %>/invitations/accept">
+          <button class="btn btn-primary" type="submit"><%= t('team.accept') %></button>
+        </form>
+        <form method="POST" action="/projects/<%= invite.id %>/invitations/decline">
+          <button class="btn btn-subtle" type="submit"><%= t('team.decline') %></button>
+        </form>
+      </div>
+    <% } %>
+  </section>
+<% } %>
 <% if (!projects.length) { %>
   <div class="empty-state"><p><%= t('projects.empty') %></p></div>
 <% } else { %>
   <div class="project-grid">
     <% projects.forEach(project => { %>
+      <% const projectUrl = project.is_team ? '/projects/' + project.id : '/tasks?project=' + project.id; %>
       <article class="project-card">
-        <h2><a href="/tasks?project=<%= project.id %>"><%= project.name %></a></h2>
+        <h2><a href="<%= projectUrl %>"><%= project.name %></a></h2>
+        <% if (project.is_team) { %><p class="muted"><%= t(project.is_owner ? 'team.owner' : 'team.member') %></p><% } %>
         <% if (project.description) { %><p class="issue-description muted"><%= project.description %></p><% } %>
         <p class="muted"><%= t('projects.progress', { completed: project.completed, total: project.active }) %></p>
         <div class="project-actions">
-          <a class="btn btn-subtle" href="/tasks?project=<%= project.id %>"><%= t('projects.openTasks') %></a>
-          <a class="btn btn-subtle" href="/projects/<%= project.id %>/edit"><%= t('show.edit') %></a>
+          <a class="btn btn-subtle" href="<%= projectUrl %>"><%= t('projects.openTasks') %></a>
+          <% if (project.is_owner) { %><a class="btn btn-subtle" href="/projects/<%= project.id %>/edit"><%= t('show.edit') %></a><% } %>
         </div>
       </article>
     <% }) %>

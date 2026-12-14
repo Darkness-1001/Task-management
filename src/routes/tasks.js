@@ -1,7 +1,7 @@
 const express = require('express');
 const pool = require('../db');
 const { requireAuth } = require('../middleware/auth');
-const { STATUSES, PRIORITIES, DUE_FILTERS, validId, getProjects, readTaskList, csvCell } = require('./task-list');
+const { STATUSES, PRIORITIES, DUE_FILTERS, validId, isValidDate, getProjects, getTeamProject, readTaskList, csvCell } = require('./task-list');
 
 const router = express.Router();
 
@@ -30,12 +30,6 @@ function cleanTask(body = {}) {
   };
 }
 
-function isValidDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
 function validateTask(task, t) {
   const errors = [];
   if (!task.title || task.title.length > 200) errors.push(t('v.title'));
@@ -54,16 +48,23 @@ function validateTask(task, t) {
   return errors;
 }
 
-async function findOwnedTask(id, userId) {
+async function findTask(id, userId, includeTeam = false) {
   const { rows: [task] } = await pool.query(
     `SELECT t.id, t.title, t.description, t.status, t.priority, t.project_id, p.name AS project_name,
             TO_CHAR(t.due_date, 'YYYY-MM-DD') AS due_date,
             (t.due_date < CURRENT_DATE AND t.status <> 'COMPLETED') AS is_overdue,
-            t.created_at, t.updated_at, t.archived_at, t.recurrence, t.parent_id,
+            t.created_at, t.updated_at, t.archived_at, t.recurrence, t.user_id = $2 AS is_owner,
+            p.is_team, assignee.name AS assignee_name,
+            CASE WHEN t.user_id = $2 OR (parent.project_id = t.project_id AND parent.archived_at IS NULL)
+                 THEN t.parent_id END AS parent_id,
             TO_CHAR(t.start_time,'HH24:MI') AS start_time, t.minutes, t.remind_before
      FROM tasks t LEFT JOIN projects p ON p.id = t.project_id AND p.user_id = t.user_id
-     WHERE t.id = $1 AND t.user_id = $2`,
-    [id, userId],
+     LEFT JOIN users assignee ON assignee.id = t.assignee_id
+     LEFT JOIN tasks parent ON parent.id = t.parent_id
+     WHERE t.id = $1 AND (t.user_id = $2 OR ($3 AND t.archived_at IS NULL AND p.is_team AND EXISTS (
+       SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $2
+     )))`,
+    [id, userId, includeTeam],
   );
   return task;
 }
@@ -117,19 +118,26 @@ router.get('/export.csv', async (req, res) => {
     .attachment('taskflow.csv').type('text/csv; charset=utf-8').send('\uFEFF' + csv + '\r\n');
 });
 
-async function renderForm(req, res, task, errors = []) {
-  const projects = await getProjects(req.session.user.id);
+async function renderForm(req, res, task, errors = [], teamProject = null) {
+  const projects = teamProject ? [] : await getProjects(req.session.user.id);
   return res.status(errors.length ? 422 : 200).render('tasks/form', {
     title: req.t(task.id ? 'form.editTitle' : 'form.createTitle'),
     task,
     errors,
     projects,
+    teamProject,
   });
 }
 
 router.get('/new', async (req, res) => {
+  if (req.query.team !== undefined) {
+    if (!validId(req.query.team)) return notFound(req, res);
+    const teamProject = await getTeamProject(req.query.team, req.session.user.id);
+    if (!teamProject) return notFound(req, res);
+    return renderForm(req, res, {}, [], teamProject);
+  }
   if (validId(req.query.parent)) {
-    const parent = await findOwnedTask(req.query.parent, req.session.user.id);
+    const parent = await findTask(req.query.parent, req.session.user.id);
     if (!parent) return notFound(req,res);
     return renderForm(req,res,{parent_id:parent.id,project_id:parent.project_id});
   }
@@ -138,28 +146,48 @@ router.get('/new', async (req, res) => {
 });
 
 router.get('/:id', async (req, res) => {
-  const task = await findOwnedTask(req.params.id, req.session.user.id);
+  const task = await findTask(req.params.id, req.session.user.id, true);
   if (!task) return notFound(req, res);
-  const { rows: steps } = await pool.query(
-    `SELECT s.id, s.title, s.completed FROM task_steps s
-     JOIN tasks t ON t.id = s.task_id WHERE t.id = $1 AND t.user_id = $2 ORDER BY s.id`,
-    [task.id, req.session.user.id],
-  );
-  const { rows: children } = await pool.query(
-    'SELECT id,title,status FROM tasks WHERE user_id=$1 AND parent_id=$2 ORDER BY id',
-    [req.session.user.id,task.id],
-  );
-  return res.render('tasks/show', { title: task.title, task, steps, children });
+  const [steps, children] = await Promise.all([
+    pool.query('SELECT id,title,completed FROM task_steps WHERE task_id=$1 ORDER BY id', [task.id]),
+    pool.query(
+      `SELECT id,title,status FROM tasks WHERE parent_id=$1
+       AND ($2 OR (project_id=$3 AND archived_at IS NULL)) ORDER BY id`,
+      [task.id, task.is_owner, task.project_id],
+    ),
+  ]);
+  return res.render('tasks/show', { title: task.title, task, steps: steps.rows, children: children.rows });
 });
 
 router.get('/:id/edit', async (req, res) => {
-  const task = await findOwnedTask(req.params.id, req.session.user.id);
+  const task = await findTask(req.params.id, req.session.user.id);
   if (!task) return notFound(req, res);
   return renderForm(req, res, task);
 });
 
 async function saveTask(req, res) {
   const task = { ...cleanTask(req.body), id: req.params.id };
+  const teamId = req.body?.teamProject;
+  if (teamId !== undefined) {
+    if (task.id || !validId(teamId)) return notFound(req, res);
+    const teamProject = await getTeamProject(teamId, req.session.user.id);
+    if (!teamProject) return notFound(req, res);
+    task.parent_id = null;
+    task.project_id = teamId;
+    const errors = validateTask(task, req.t);
+    if (errors.length) return renderForm(req, res, task, errors, teamProject);
+    const result = await pool.query(
+      `INSERT INTO tasks (title,description,status,priority,due_date,recurrence,start_time,minutes,remind_before,project_id,user_id)
+       SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,p.id,p.user_id
+       FROM projects p JOIN project_members m ON m.project_id = p.id
+       WHERE p.id = $10 AND p.is_team AND m.user_id = $11 FOR KEY SHARE OF p,m`,
+      [task.title, task.description, task.status, task.priority, task.due_date, task.recurrence,
+        task.start_time, task.minutes, task.remind_before, teamId, req.session.user.id],
+    );
+    if (!result.rowCount) return notFound(req, res);
+    req.session.flash = { type: 'success', message: req.t('msg.taskCreated') };
+    return res.redirect(`/projects/${teamProject.id}`);
+  }
   const errors = validateTask(task, req.t);
   if (errors.length) return renderForm(req, res, task, errors);
 
@@ -205,7 +233,8 @@ router.patch('/:id/status', async (req, res) => {
   const status = String(req.body?.status || '');
   const wantsJson = req.accepts(['html', 'json']) === 'json';
   const target = String(req.body?.redirectTo || '');
-  const redirectTo = /^\/tasks(?:[/?]|$)/.test(target) ? target : '/tasks';
+  const redirectTo = /^\/tasks(?:[/?]|$)/.test(target) || /^\/projects\/\d+$/.test(target)
+    || target === '/workspace/today' ? target : '/tasks';
 
   if (!STATUSES.includes(status)) {
     if (wantsJson) return res.status(422).json({ ok: false, message: req.t('msg.invalidStatus') });
@@ -213,7 +242,11 @@ router.patch('/:id/status', async (req, res) => {
     return res.redirect(redirectTo);
   }
   const result = await pool.query(
-    'UPDATE tasks SET status = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3',
+    `UPDATE tasks t SET status = $1, updated_at = NOW()
+     WHERE t.id = $2 AND (t.user_id = $3 OR (t.archived_at IS NULL AND EXISTS (
+       SELECT 1 FROM project_members m
+       WHERE m.project_id = t.project_id AND m.user_id = $3 FOR KEY SHARE OF m
+     )))`,
     [status, req.params.id, req.session.user.id],
   );
   if (!result.rowCount) {

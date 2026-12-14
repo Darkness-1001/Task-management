@@ -1,0 +1,46 @@
+<%- include('../partials/header') %>
+<% const backUrl = '/projects/' + project.id; const newUrl = '/tasks/new?team=' + project.id; %>
+<nav class="breadcrumbs" aria-label="<%= t('crumb.aria') %>">
+  <a href="/projects"><%= t('projects.title') %></a>
+  <span>/</span><span><%= project.name %></span>
+</nav>
+<div class="page-header">
+  <h1><%= title %></h1>
+  <div class="task-inline-actions">
+    <a class="btn btn-subtle" href="#members"><%= t('team.members') %></a>
+    <% if (isOwner) { %><a class="btn btn-subtle" href="<%= backUrl %>/edit"><%= t('show.edit') %></a><% } %>
+    <a class="btn btn-primary" href="<%= newUrl %>"><%= t('sidebar.create') %></a>
+  </div>
+</div>
+<% if (project.description) { %><p class="issue-description muted"><%= project.description %></p><% } %>
+<%- include('../tasks/board', {
+  columns, backUrl, newUrl, statusFilter: '', dueFilter: '',
+  assignment: isOwner ? { projectId: project.id, members: members.filter(member => member.user_id && !member.disabled) } : null,
+}) %>
+<section class="project-card team-section" id="members">
+  <h2><%= t('team.members') %></h2>
+  <% if (isOwner) { %>
+    <form class="team-invitation" method="POST" action="<%= backUrl %>/invitations">
+      <label class="field">
+        <span><%= t('team.inviteEmail') %></span>
+        <input type="email" name="email" maxlength="255" required aria-describedby="invite-help">
+      </label>
+      <button class="btn btn-primary" type="submit"><%= t('team.invite') %></button>
+    </form>
+    <p class="muted" id="invite-help"><%= t('team.inviteHelp') %></p>
+  <% } %>
+  <% for (const member of members) { %>
+    <div class="work-line team-member">
+      <strong><%= member.name || member.email %></strong>
+      <% if (isOwner && member.name) { %><span class="muted"><%= member.email %></span><% } %>
+      <span class="muted"><%= t(member.user_id === project.user_id ? 'team.owner' : member.user_id ? 'team.member' : 'team.pending') %></span>
+      <% if (isOwner && member.user_id !== project.user_id) { %>
+        <form method="POST" action="<%= backUrl %>/members/remove" data-confirm="<%= t(member.user_id ? 'team.confirmRemove' : 'team.confirmCancel') %>">
+          <input type="hidden" name="email" value="<%= member.email %>">
+          <button class="btn btn-subtle" type="submit"><%= t(member.user_id ? 'team.remove' : 'team.cancelInvite') %></button>
+        </form>
+      <% } %>
+    </div>
+  <% } %>
+</section>
+<%- include('../partials/footer') %>

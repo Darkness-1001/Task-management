@@ -161,66 +161,17 @@
                 <% } else { %><span class="muted">—</span><% } %>
               </td>
               <td class="muted"><%= formatDate(archived ? task.archived_at : task.updated_at) %></td>
-              <td><span class="avatar avatar-sm" title="<%= currentUser.name %>"><%= initials(currentUser.name) %></span></td>
+              <td>
+                <% const assignee = task.is_team ? task.assignee_name : currentUser.name; %>
+                <% if (assignee) { %><span class="avatar avatar-sm" title="<%= assignee %>"><%= initials(assignee) %></span>
+                <% } else { %><span class="muted"><%= t('team.unassigned') %></span><% } %>
+              </td>
             </tr>
           <% }) %>
         </tbody>
       </table>
     </div>
 <% } else { %>
-  <p class="board-hint"><%= t('board.hint') %></p>
-  <div class="board" data-board data-status-filter="<%= filters.status %>" data-due-filter="<%= filters.due %>">
-    <% columns.forEach(column => { %>
-      <section class="column" data-status="<%= column.key %>" aria-label="<%= STATUS_LABELS[column.key] %>">
-        <header class="column-header">
-          <h2><%= STATUS_LABELS[column.key] %></h2>
-          <span class="column-count" data-count><%= column.tasks.length %></span>
-          <% if (column.key === 'COMPLETED') { %><span class="column-done" aria-hidden="true">✓</span><% } %>
-        </header>
-        <div class="column-body" data-dropzone>
-          <% column.tasks.forEach(task => { %>
-            <article class="card" draggable="true" data-id="<%= task.id %>" data-repeat="<%= task.recurrence %>" data-past-due="<%= task.is_past_due %>">
-              <a class="card-title" draggable="false" href="/tasks/<%= task.id %>"><%= task.title %></a>
-              <% if (task.project_name) { %><small class="task-meta-text"><%= task.project_name %></small><% } %>
-              <% if (task.total_steps) { %>
-                <small class="task-meta-text"><%= t('steps.progress', { completed: task.completed_steps, total: task.total_steps }) %></small>
-              <% } %>
-              <% if (task.due_date) { %>
-                <span class="due <%= task.is_overdue ? 'is-overdue' : '' %>">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>
-                  <%= formatDate(task.due_date) %> <%= task.start_time %> <%= task.recurrence !== 'none' ? '↻' : '' %>
-                </span>
-              <% } %>
-              <footer class="card-footer">
-                <span class="card-meta">
-                  <span class="issue-type" aria-hidden="true">✓</span>
-                  <span class="card-key"><%= taskKey(task.id) %></span>
-                </span>
-                <span class="card-meta">
-                  <%- include('../partials/priority', { priority: task.priority }) %>
-                  <span class="avatar avatar-sm" title="<%= currentUser.name %>"><%= initials(currentUser.name) %></span>
-                </span>
-              </footer>
-              <form method="POST" action="/tasks/<%= task.id %>/status?_method=PATCH" class="card-move">
-                <input type="hidden" name="redirectTo" value="<%= backUrl %>">
-                <select name="status" aria-label="<%= t('board.moveTo', { key: taskKey(task.id) }) %>" data-select="compact" data-autosubmit data-card-status>
-                  <% Object.entries(STATUS_LABELS).forEach(([key, label]) => { %>
-                    <option value="<%= key %>" <%= task.status === key ? 'selected' : '' %>><%= label %></option>
-                  <% }) %>
-                </select>
-                <noscript><button class="btn btn-subtle btn-small" type="submit"><%= t('common.save') %></button></noscript>
-              </form>
-            </article>
-          <% }) %>
-          <% if (!column.tasks.length) { %><p class="column-empty" data-empty><%= t('board.empty') %></p><% } %>
-        </div>
-        <% if (column.key === 'TODO') { %>
-          <a class="column-add" href="<%= newUrl %>">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> <%= t('empty.create') %>
-          </a>
-        <% } %>
-      </section>
-    <% }) %>
-  </div>
+  <%- include('board', { backUrl, newUrl, statusFilter: filters.status, dueFilter: filters.due, assignment: null }) %>
 <% } %>
 <%- include('../partials/footer') %>

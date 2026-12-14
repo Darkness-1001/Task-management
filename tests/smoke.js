@@ -76,6 +76,9 @@ async function run() {
     );
     const taskId = taskResult.rows[0]?.id;
     assert.ok(taskId, 'Công việc chưa được ghi vào PostgreSQL');
+    response = await request(`/tasks?project=${project.id}`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), new RegExp(`id="task-${taskId}"`));
 
     response = await request(`/tasks/${taskId}`);
     assert.equal(response.status, 200);
@@ -115,6 +118,13 @@ async function run() {
     assert.equal((await post('/tasks', { title: 'Dự án ngoài tài khoản', projectId: project.id })).status, 422);
     response = await request(`/tasks/export.csv?project=${project.id}`);
     assert.doesNotMatch(await response.text(), /Công việc kiểm thử|Dự án đã đổi tên/);
+    const memberCookie = cookie;
+    await require('./team-today')({
+      request, post, pool, ownerEmail: testEmail, memberEmail: otherEmail,
+      useOwner() { cookie = ownerCookie; },
+      useMember() { cookie = memberCookie; },
+    });
+    cookie = memberCookie;
     assert.equal((await post('/logout')).status, 302);
     cookie = ownerCookie;
 
@@ -159,7 +169,7 @@ async function run() {
     assert.equal((await post('/login', { email: testEmail, password })).status, 302);
     assert.equal((await post('/logout')).status, 302);
 
-    console.log('Smoke test đạt: tài khoản, công việc, dự án, lịch, việc con, quyền truy cập, lưu trữ và CSV.');
+    console.log('Smoke test đạt: tài khoản, công việc, dự án, lịch, Hôm nay, dự án nhóm, quyền truy cập, lưu trữ và CSV.');
   } finally {
     await pool.query('DELETE FROM users WHERE email = ANY($1)', [[testEmail, otherEmail]]);
     await pool.end();

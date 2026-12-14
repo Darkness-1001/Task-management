@@ -14,6 +14,12 @@
       <label for="project-description"><%= t('projects.description') %></label>
       <textarea id="project-description" name="description" maxlength="1000" rows="4"><%= project.description || '' %></textarea>
     </div>
+    <% if (!project.id) { %>
+      <label class="project-type">
+        <input type="checkbox" name="isTeam" value="1" <%= project.is_team ? 'checked' : '' %>>
+        <span><%= t('team.type') %></span>
+      </label>
+    <% } %>
     <footer class="dialog-footer">
       <a class="btn btn-link" href="/projects"><%= t('form.cancel') %></a>
       <button class="btn btn-primary" type="submit"><%= t('common.save') %></button>
@@ -21,7 +27,7 @@
   </form>
 </div>
 <% if (project.id) { %>
-  <form class="project-delete" method="POST" action="/projects/<%= project.id %>?_method=DELETE" data-confirm="<%= t('projects.confirmDelete', { name: project.name }) %>">
+  <form class="project-delete" method="POST" action="/projects/<%= project.id %>?_method=DELETE" data-confirm="<%= t(project.is_team ? 'team.confirmDelete' : 'projects.confirmDelete', { name: project.name }) %>">
     <button class="btn btn-danger" type="submit"><%= t('projects.delete') %></button>
   </form>
 <% } %>

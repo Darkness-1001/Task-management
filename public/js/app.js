@@ -475,6 +475,7 @@
     var stat = function (key) { return document.querySelector('[data-stat="' + key + '"]'); };
     var from = stat(fromStatus);
     var to = stat(status);
+    if (!from || !to) return;
     from.textContent = Number(from.textContent) - 1;
     to.textContent = Number(to.textContent) + 1;
     if (pastDue) {

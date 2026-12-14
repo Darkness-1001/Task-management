@@ -743,3 +743,28 @@ select.lozenge-select.lozenge-lg { height: 32px; font-size: 13px; }
 .focus-mode :is(.topnav, .sidebar, .page-header) { display: none; }
 .focus-mode .content { display: grid; align-content: center; }
 .focus-mode .focus-panel { width: 100%; }
+
+.task-inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.today-layout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.today-layout .project-card { min-width: 0; }
+.today-task { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--border); }
+.today-title { flex: 1 1 110px; overflow-wrap: anywhere; font-weight: 600; }
+.today-task-actions { align-items: start; }
+.today-task details form { margin-top: 8px; }
+.today-date-label { display: block; font-size: 12px; }
+.form-stack label.project-type { display: flex; align-items: center; gap: 8px; }
+.form-stack label.project-type input { width: auto; }
+.team-section { margin-block: 20px; }
+.team-invitation { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.team-invitation .field { flex: 0 1 300px; }
+.team-member { overflow-wrap: anywhere; }
+.team-member form { margin-inline-start: auto; }
+.team-assignment { display: grid; gap: 4px; color: var(--text-subtle); font-size: 12px; }
+.team-assignment select { flex: 1 1 130px; min-width: 0; }
+#members, .card[id] { scroll-margin-top: calc(var(--topnav-h) + 16px); }
+@media (max-width: 1200px) {
+  .today-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .today-layout { grid-template-columns: minmax(0, 1fr); }
+}

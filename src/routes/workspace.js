@@ -3,7 +3,7 @@ const { Readable } = require('node:stream');
 const express = require('express');
 const pool = require('../db');
 const { requireAuth } = require('../middleware/auth');
-const { validId, STATUSES, PRIORITIES } = require('./task-list');
+const { validId, isValidDate, STATUSES, PRIORITIES } = require('./task-list');
 
 const router = express.Router();
 const journals = ['goals', 'habits', 'notes'];
@@ -31,6 +31,44 @@ function dateOK(day) {
   const stamp = Date.parse(day);
   return Number.isFinite(stamp) && new Date(stamp).toISOString().startsWith(day);
 }
+
+router.get('/today', async (req, res) => {
+  const { rows: [date] } = await pool.query(
+    "SELECT TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD') AS day, TO_CHAR(CURRENT_DATE + 1, 'YYYY-MM-DD') AS tomorrow",
+  );
+  const { rows: tasks } = await pool.query(
+    `SELECT t.id,t.title,t.status,t.priority,p.name AS project_name,
+            TO_CHAR(t.due_date,'YYYY-MM-DD') AS day,TO_CHAR(t.start_time,'HH24:MI') AS start,
+            TO_CHAR(t.start_time + t.minutes * INTERVAL '1 minute','HH24:MI') AS finish
+     FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
+     WHERE t.archived_at IS NULL AND t.due_date <= $2
+       AND (t.assignee_id = $1 OR (t.user_id = $1 AND p.is_team IS NOT TRUE))
+       AND (t.status <> 'COMPLETED' OR (t.due_date = $2 AND t.start_time IS NOT NULL))
+     ORDER BY t.due_date, t.start_time NULLS LAST,
+              CASE t.priority WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END, t.id`,
+    [req.owner, date.day],
+  );
+  const overdue = tasks.filter((task) => task.day < date.day);
+  const due = tasks.filter((task) => task.day === date.day && !task.start);
+  const schedule = tasks.filter((task) => task.day === date.day && task.start);
+  return page(req, res, 'today', { ...date, overdue, due, schedule });
+});
+
+router.post('/today/reschedule', async (req, res) => {
+  const { task, day } = req.body;
+  if (!validId(task) || !isValidDate(day)) return invalid(req, res);
+  const result = await pool.query(
+    `UPDATE tasks t SET due_date = $3, updated_at = NOW()
+     WHERE t.id = $2 AND t.archived_at IS NULL AND t.status <> 'COMPLETED'
+       AND t.due_date <= CURRENT_DATE AND $3::date >= CURRENT_DATE
+       AND (t.assignee_id = $1 OR (t.user_id = $1 AND NOT EXISTS (
+         SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.is_team
+       )))`, [req.owner, task, day],
+  );
+  if (!result.rowCount) return invalid(req, res);
+  req.session.flash = { type: 'success', message: req.t('today.rescheduled') };
+  return res.redirect('/workspace/today');
+});
 
 router.get('/plan', async (req, res) => {
   const day = dateOK(req.query.day) ? req.query.day : null;

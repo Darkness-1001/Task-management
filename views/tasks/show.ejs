@@ -8,6 +8,7 @@
   <article class="issue-main">
     <h1 class="issue-title"><%= task.title %></h1>
     <div class="issue-actions">
+      <% if (task.is_owner) { %>
       <a href="/tasks/<%= task.id %>/edit" class="btn btn-subtle">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg> <%= t('show.edit') %>
       </a>
@@ -17,7 +18,8 @@
       <form method="POST" action="/tasks/<%= task.id %>/<%= task.archived_at ? 'restore' : 'archive' %>">
         <button class="btn btn-subtle" type="submit"><%= t(task.archived_at ? 'archive.restore' : 'archive.action') %></button>
       </form>
-      <a href="/tasks<%= task.archived_at ? '?archived=1' : '' %>" class="btn btn-subtle">
+      <% } %>
+      <a href="<%= task.is_team && !task.archived_at ? '/projects/' + task.project_id : task.archived_at ? '/tasks?archived=1' : '/tasks' %>" class="btn btn-subtle">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg> <%= t('show.back') %>
       </a>
     </div>
@@ -39,10 +41,11 @@
       <% for (const child of children) { %>
         <div class="work-line"><a href="/tasks/<%= child.id %>"><%= child.title %></a><small><%= STATUS_LABELS[child.status] %></small></div>
       <% } %>
-      <a class="btn btn-subtle" href="/tasks/new?parent=<%= task.id %>"><%= t('work.addChild') %></a>
+      <% if (task.is_owner) { %><a class="btn btn-subtle" href="/tasks/new?parent=<%= task.id %>"><%= t('work.addChild') %></a><% } %>
     </section>
     <%- include('steps', { task, steps }) %>
 
+    <% if (task.is_owner) { %>
     <section class="issue-section danger-zone">
       <div>
         <h2><%= t('show.deleteTitle') %></h2>
@@ -52,6 +55,7 @@
         <button class="btn btn-danger" type="submit"><%= t('show.delete') %></button>
       </form>
     </section>
+    <% } %>
   </article>
 
   <aside class="issue-side">
@@ -65,18 +69,22 @@
       <noscript><button class="btn btn-subtle btn-small" type="submit"><%= t('common.save') %></button></noscript>
     </form>
 
-    <a class="btn btn-primary" href="/workspace/focus?task=<%= task.id %>"><%= t("work.focus") %></a>
+    <% if (task.is_owner) { %><a class="btn btn-primary" href="/workspace/focus?task=<%= task.id %>"><%= t("work.focus") %></a><% } %>
     <section class="details">
       <h2><%= t('show.details') %></h2>
       <dl>
         <dt><%= t('show.assignee') %></dt>
-        <dd><span class="avatar avatar-sm"><%= initials(currentUser.name) %></span> <%= currentUser.name %></dd>
+        <% const assignee = task.is_team ? task.assignee_name : currentUser.name; %>
+        <dd>
+          <% if (assignee) { %><span class="avatar avatar-sm"><%= initials(assignee) %></span> <%= assignee %>
+          <% } else { %><span class="muted"><%= t('team.unassigned') %></span><% } %>
+        </dd>
         <dt><%= t('show.priority') %></dt>
         <dd><%- include('../partials/priority', { priority: task.priority, showLabel: true }) %></dd>
         <dt><%= t('projects.project') %></dt>
         <dd>
           <% if (task.project_id) { %>
-            <a href="/tasks?project=<%= task.project_id %><%= task.archived_at ? '&archived=1' : '' %>"><%= task.project_name %></a>
+            <a href="<%= task.is_team && !task.archived_at ? '/projects/' + task.project_id : '/tasks?project=' + task.project_id + (task.archived_at ? '&archived=1' : '') %>"><%= task.project_name %></a>
           <% } else { %><span class="muted"><%= t('projects.none') %></span><% } %>
         </dd>
         <dt><%= t('show.dueDate') %></dt>

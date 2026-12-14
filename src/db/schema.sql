@@ -15,6 +15,27 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_user_name ON projects(user_id, LOWER(name));
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS is_team BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS project_members (
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  email VARCHAR(255) NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (project_id, email),
+  UNIQUE (project_id, user_id)
+);
+ALTER TABLE project_members ADD COLUMN IF NOT EXISTS invitee_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_project_members_user ON project_members(user_id, project_id);
+CREATE INDEX IF NOT EXISTS idx_project_invitations_user ON project_members(invitee_id) WHERE user_id IS NULL;
+
+CREATE OR REPLACE FUNCTION add_team_owner() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO project_members (project_id,email,user_id)
+    SELECT NEW.id,email,id FROM users WHERE id = NEW.user_id;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER add_team_owner AFTER INSERT ON projects
+FOR EACH ROW WHEN (NEW.is_team) EXECUTE FUNCTION add_team_owner();
 
 CREATE TABLE IF NOT EXISTS tasks (
   id SERIAL PRIMARY KEY,
@@ -32,6 +53,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS project_id INTEGER;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS assignee_id INTEGER;
 
 DO $$
 BEGIN
@@ -44,6 +66,19 @@ BEGIN
       ON DELETE SET NULL (project_id);
   END IF;
 END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'tasks_project_assignee_fkey' AND conrelid = 'tasks'::regclass
+  ) THEN
+    ALTER TABLE tasks ADD CONSTRAINT tasks_project_assignee_fkey
+      FOREIGN KEY (project_id, assignee_id) REFERENCES project_members(project_id, user_id)
+      ON DELETE SET NULL (assignee_id);
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id, project_id) WHERE assignee_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS task_steps (
   id SERIAL PRIMARY KEY,
@@ -82,6 +117,9 @@ END $$;
 
 CREATE OR REPLACE FUNCTION task_dates() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  IF NEW.project_id IS NULL OR (TG_OP = 'UPDATE' AND NEW.project_id IS DISTINCT FROM OLD.project_id) THEN
+    NEW.assignee_id := NULL;
+  END IF;
   IF NEW.status <> 'COMPLETED' THEN
     NEW.completed_at := NULL;
   ELSIF TG_OP = 'INSERT' OR OLD.status <> 'COMPLETED' THEN
@@ -112,9 +150,9 @@ BEGIN
   IF next_date IS NULL OR next_date > DATE '9999-12-31' THEN RETURN NULL; END IF;
   UPDATE tasks SET next_created = TRUE WHERE id = NEW.id AND user_id = NEW.user_id AND NOT next_created;
   IF NOT FOUND THEN RETURN NULL; END IF;
-  INSERT INTO tasks (user_id,title,description,priority,project_id,due_date,recurrence,start_time,minutes,remind_before,parent_id)
+  INSERT INTO tasks (user_id,title,description,priority,project_id,due_date,recurrence,start_time,minutes,remind_before,parent_id,assignee_id)
     VALUES (NEW.user_id,NEW.title,NEW.description,NEW.priority,NEW.project_id,next_date,
-            NEW.recurrence,NEW.start_time,NEW.minutes,NEW.remind_before,NEW.parent_id) RETURNING id INTO next_id;
+            NEW.recurrence,NEW.start_time,NEW.minutes,NEW.remind_before,NEW.parent_id,NEW.assignee_id) RETURNING id INTO next_id;
   INSERT INTO task_steps (task_id,title) SELECT next_id,title FROM task_steps WHERE task_id = NEW.id ORDER BY id;
   RETURN NULL;
 END $$;

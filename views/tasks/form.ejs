@@ -28,15 +28,20 @@
       <label for="description"><%= t('form.description') %></label>
       <textarea id="description" name="description" rows="7" placeholder="<%= t('form.descriptionPlaceholder') %>"><%= task.description || '' %></textarea>
     </div>
-    <div class="field">
-      <label for="projectId"><%= t('projects.project') %></label>
-      <select id="projectId" name="projectId" data-select="field">
-        <option value=""><%= t('projects.none') %></option>
-        <% projects.forEach(project => { %>
-          <option value="<%= project.id %>" <%= Number(task.project_id) === project.id ? 'selected' : '' %>><%= project.name %></option>
-        <% }) %>
-      </select>
-    </div>
+    <% if (teamProject) { %>
+      <input type="hidden" name="teamProject" value="<%= teamProject.id %>">
+      <p><%= t('projects.project') %> · <a href="/projects/<%= teamProject.id %>"><%= teamProject.name %></a></p>
+    <% } else { %>
+      <div class="field">
+        <label for="projectId"><%= t('projects.project') %></label>
+        <select id="projectId" name="projectId" data-select="field">
+          <option value=""><%= t('projects.none') %></option>
+          <% projects.forEach(project => { %>
+            <option value="<%= project.id %>" <%= Number(task.project_id) === project.id ? 'selected' : '' %>><%= project.name %><%= project.is_team ? ' · ' + t('team.label') : '' %></option>
+          <% }) %>
+        </select>
+      </div>
+    <% } %>
     <div class="form-row">
       <div class="field">
         <label for="status"><%= t('form.status') %></label>
@@ -80,7 +85,7 @@
       <small><%= t('work.scheduleHelp') %></small>
     </label>
     <footer class="dialog-footer">
-      <a class="btn btn-link" href="<%= isCreate ? '/tasks' : '/tasks/' + task.id %>"><%= t('form.cancel') %></a>
+      <a class="btn btn-link" href="<%= teamProject ? '/projects/' + teamProject.id : isCreate ? '/tasks' : '/tasks/' + task.id %>"><%= t('form.cancel') %></a>
       <button class="btn btn-primary" type="submit"><%= isCreate ? t('form.create') : t('form.save') %></button>
     </footer>
   </form>
