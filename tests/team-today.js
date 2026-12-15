@@ -6,7 +6,15 @@ module.exports = async function testTeamToday({ request, post, pool, ownerEmail,
   );
   const { rows: [member] } = await pool.query('SELECT id FROM users WHERE email = $1', [memberEmail]);
   const todayUrl = '/workspace/today';
+  async function completedTotal() {
+    const response = await request('/workspace/stats');
+    assert.equal(response.status, 200);
+    const total = (await response.text()).match(/<strong class="stat-value">(\d+)<\/strong>/);
+    assert.ok(total);
+    return Number(total[1]);
+  }
   useOwner();
+  const ownerCompletedBefore = await completedTotal();
   assert.equal((await post('/projects', { name: 'Nhóm kiểm thử', isTeam: '1' })).status, 302);
   const { rows: [project] } = await pool.query(
     'SELECT p.id, p.user_id FROM projects p JOIN users u ON u.id = p.user_id WHERE u.email = $1 AND p.is_team',
@@ -38,6 +46,7 @@ module.exports = async function testTeamToday({ request, post, pool, ownerEmail,
 
   assert.equal((await post(teamUrl + '/invitations', { email: memberEmail.toUpperCase() })).status, 302);
   useMember();
+  const memberCompletedBefore = await completedTotal();
   assert.match(await (await request('/projects')).text(), /Lời mời dự án/);
   assert.equal((await request(teamUrl)).status, 404);
   assert.doesNotMatch(await (await request('/tasks')).text(), /Nhóm kiểm thử/);
@@ -87,6 +96,7 @@ module.exports = async function testTeamToday({ request, post, pool, ownerEmail,
   assert.deepEqual(await moved.json(), { ok: true, status: 'IN_PROGRESS' });
   const completed = await post(taskUrl + '/status?_method=PATCH', { status: 'COMPLETED', redirectTo: todayUrl });
   assert.equal(completed.headers.get('location'), todayUrl);
+  assert.equal(await completedTotal(), memberCompletedBefore + 1);
   const { rows } = await pool.query(
     'SELECT status, assignee_id, due_date::text FROM tasks WHERE project_id = $1 AND title = $2 ORDER BY id',
     [project.id, 'Việc nhóm có lịch lặp'],
@@ -96,6 +106,12 @@ module.exports = async function testTeamToday({ request, post, pool, ownerEmail,
     { status: 'TODO', assignee_id: member.id, due_date: dates.tomorrow },
   ]);
   useOwner();
+  assert.equal(await completedTotal(), ownerCompletedBefore);
+  const { rows: [unassigned] } = await pool.query(
+    "SELECT id FROM tasks WHERE project_id = $1 AND title = 'Việc nhóm chưa giao'", [project.id],
+  );
+  assert.equal((await post(`/tasks/${unassigned.id}/status?_method=PATCH`, { status: 'COMPLETED' })).status, 302);
+  assert.equal(await completedTotal(), ownerCompletedBefore + 1);
   assert.equal((await post(teamUrl + '/members/remove', { email: memberEmail })).status, 302);
   assert.equal((await pool.query(
     'SELECT id FROM tasks WHERE project_id = $1 AND assignee_id IS NOT NULL', [project.id],

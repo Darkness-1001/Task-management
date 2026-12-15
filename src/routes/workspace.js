@@ -211,7 +211,8 @@ router.post('/alerts/dismiss', async (req,res) => {
 
 router.get('/stats', async (req,res) => {
   const { rows } = await pool.query(`SELECT d::date::text AS day,
-    (SELECT count(*)::int FROM tasks WHERE user_id=$1 AND status='COMPLETED'
+    (SELECT count(*)::int FROM tasks WHERE status='COMPLETED'
+      AND (assignee_id=$1 OR (assignee_id IS NULL AND user_id=$1))
       AND coalesce(completed_at,updated_at)::date=d::date) AS done,
     (SELECT coalesce(round(sum(extract(epoch FROM finished-started))/60),0)::int
       FROM focus_sessions WHERE user_id=$1 AND finished::date=d::date) AS minutes,
