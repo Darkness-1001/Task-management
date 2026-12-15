@@ -13,6 +13,7 @@ module.exports = async function testTeamToday({ request, post, pool, ownerEmail,
     [ownerEmail],
   );
   const teamUrl = `/projects/${project.id}`;
+  const overviewUrls = ['/tasks', '/tasks?view=list', `/tasks?view=calendar&month=${dates.today.slice(0, 7)}`];
   for (const task of [
     { title: 'Việc riêng quá hạn', dueDate: dates.yesterday },
     { title: 'Việc riêng đến hạn', dueDate: dates.today },
@@ -39,6 +40,7 @@ module.exports = async function testTeamToday({ request, post, pool, ownerEmail,
   useMember();
   assert.match(await (await request('/projects')).text(), /Lời mời dự án/);
   assert.equal((await request(teamUrl)).status, 404);
+  assert.doesNotMatch(await (await request('/tasks')).text(), /Nhóm kiểm thử/);
   assert.equal((await post('/tasks', { title: 'Không được tạo', teamProject: project.id })).status, 404);
   assert.equal((await post(teamUrl + '/invitations/accept')).headers.get('location'), teamUrl);
   assert.equal((await request(teamUrl)).status, 200);
@@ -62,15 +64,32 @@ module.exports = async function testTeamToday({ request, post, pool, ownerEmail,
   useOwner();
   assert.match(await (await request(teamUrl)).text(), /Việc nhóm có lịch lặp/);
   assert.equal((await post(teamUrl + '/assignment', { taskId: task.id, assigneeId: member.id })).status, 302);
+  assert.equal((await post('/tasks', {
+    title: 'Việc nhóm chưa giao', teamProject: project.id, dueDate: dates.today,
+  })).headers.get('location'), teamUrl);
   assert.doesNotMatch(await (await request(todayUrl)).text(), /Việc nhóm có lịch lặp/);
   useMember();
   assert.match(await (await request(todayUrl)).text(), /Việc nhóm có lịch lặp/);
+  for (const url of overviewUrls) {
+    const response = await request(url);
+    assert.equal(response.status, 200, url);
+    const html = await response.text();
+    assert.match(html, /Việc nhóm có lịch lặp/);
+    assert.match(html, /Việc nhóm chưa giao/);
+    assert.doesNotMatch(html, /Việc riêng đến hạn/);
+  }
+  const filteredBoard = await (await request(`/tasks?project=${project.id}`)).text();
+  assert.match(filteredBoard, /Việc nhóm có lịch lặp/);
+  assert.match(filteredBoard, new RegExp(`href="/tasks/new\\?team=${project.id}"`));
+  const overviewCsv = await (await request(`/tasks/export.csv?project=${project.id}`)).text();
+  assert.match(overviewCsv, /Việc nhóm có lịch lặp/);
   const moved = await post(taskUrl + '/status?_method=PATCH', { status: 'IN_PROGRESS' }, { accept: 'application/json' });
   assert.deepEqual(await moved.json(), { ok: true, status: 'IN_PROGRESS' });
   const completed = await post(taskUrl + '/status?_method=PATCH', { status: 'COMPLETED', redirectTo: todayUrl });
   assert.equal(completed.headers.get('location'), todayUrl);
   const { rows } = await pool.query(
-    'SELECT status, assignee_id, due_date::text FROM tasks WHERE project_id = $1 ORDER BY id', [project.id],
+    'SELECT status, assignee_id, due_date::text FROM tasks WHERE project_id = $1 AND title = $2 ORDER BY id',
+    [project.id, 'Việc nhóm có lịch lặp'],
   );
   assert.deepEqual(rows, [
     { status: 'COMPLETED', assignee_id: member.id, due_date: dates.today },
@@ -83,6 +102,9 @@ module.exports = async function testTeamToday({ request, post, pool, ownerEmail,
   )).rowCount, 0);
   useMember();
   assert.equal((await request(teamUrl)).status, 404);
+  for (const url of overviewUrls) {
+    assert.doesNotMatch(await (await request(url)).text(), /Việc nhóm có lịch lặp|Việc nhóm chưa giao/);
+  }
   assert.equal((await request(taskUrl)).status, 404);
   assert.equal((await post(taskUrl + '/status?_method=PATCH', { status: 'TODO' })).status, 404);
 

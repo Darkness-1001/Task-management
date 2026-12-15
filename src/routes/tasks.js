@@ -83,7 +83,7 @@ router.get('/', async (req, res) => {
        FROM tasks t WHERE ${statsConditions.join(' AND ')}`,
       statsValues,
     ),
-    getProjects(userId),
+    getProjects(userId, { includeTeam: !list.archived }),
   ]);
   const columns = STATUSES.map((key) => ({
     key,

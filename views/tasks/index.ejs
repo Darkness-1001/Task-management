@@ -10,8 +10,10 @@
     return path + (s ? '?' + s : '');
   };
   const backUrl = query({});
-  const newUrl = projects.some(project => String(project.id) === filters.project)
-    ? '/tasks/new?project=' + filters.project : '/tasks/new';
+  const selectedProject = projects.find(project => String(project.id) === filters.project);
+  const newUrl = selectedProject
+    ? '/tasks/new?' + (selectedProject.is_team ? 'team=' : 'project=') + selectedProject.id
+    : '/tasks/new';
   const clearUrl = new URLSearchParams({
     ...(archived ? { archived: '1' } : {}),
     ...(view === 'board' || archived ? {} : { view }),

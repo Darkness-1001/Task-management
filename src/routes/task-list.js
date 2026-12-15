@@ -31,10 +31,14 @@ async function getTeamProject(projectId, userId) {
   return project;
 }
 
-async function getProjects(userId) {
+async function getProjects(userId, { includeTeam = false } = {}) {
   const { rows } = await pool.query(
-    'SELECT id, name, is_team FROM projects WHERE user_id = $1 ORDER BY LOWER(name), id',
-    [userId],
+    `SELECT p.id, p.name, p.is_team FROM projects p
+     WHERE p.user_id = $1 OR ($2 AND p.is_team AND EXISTS (
+       SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1
+     ))
+     ORDER BY LOWER(p.name), p.id`,
+    [userId, includeTeam],
   );
   return rows;
 }
@@ -52,12 +56,18 @@ async function readTaskList(query, userId, teamViewerId) {
     sort: typeof query.sort === 'string' && Object.hasOwn(ORDER_BY, query.sort) ? query.sort : '',
   };
   const values = [userId];
-  const conditions = ['t.user_id = $1', archived ? 't.archived_at IS NOT NULL' : 't.archived_at IS NULL'];
+  const conditions = [archived ? 't.archived_at IS NOT NULL' : 't.archived_at IS NULL'];
   if (filters.project === 'none') conditions.push('t.project_id IS NULL');
   else if (filters.project) conditions.push(`t.project_id = $${values.push(filters.project)}`);
   if (teamViewerId !== undefined) {
+    conditions.push('t.user_id = $1');
     conditions.push(`EXISTS (SELECT 1 FROM project_members m
       WHERE m.project_id = t.project_id AND m.user_id = $${values.push(teamViewerId)})`);
+  } else {
+    conditions.push(archived ? 't.user_id = $1' : `(t.user_id = $1 OR EXISTS (
+      SELECT 1 FROM project_members m JOIN projects team ON team.id = m.project_id AND team.is_team
+      WHERE m.project_id = t.project_id AND m.user_id = $1
+    ))`);
   }
 
   const statsConditions = conditions.slice();
